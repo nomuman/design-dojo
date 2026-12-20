@@ -7,7 +7,7 @@ tags: ["DB設計", "ER図", "PostgreSQL"]
 verified: true
 last_reviewed: "2026-05-17"
 sources:
-  - https://www.postgresql.org/docs/current/indexes-partial.html
+  - https://www.postgresql.org/docs/current/rangetypes.html
   - https://www.postgresql.org/docs/current/sql-createindex.html
 ---
 
@@ -50,105 +50,47 @@ erDiagram
     }
 ```
 
-## 設計意図
+## 10時半からの予約を入れられるか
 
-### なぜ `status` enum なのか
-物理削除（`DELETE`）を使わず、**論理削除**（status = cancelled）にする理由：
-- 管理者が「誰がいつキャンセルしたか」を後から確認したい場合がある
-- 予約数の統計（キャンセル率等）を取りたい
-- `cancelled_at` を持つことで、正確なキャンセル日時を記録できる
-- ただし、GDPR等の観点から、完全な個人情報削除が必要な場合は別途「アカウント削除API」で対応
+会議室Aに10時から11時までの予約がある。10時半から11時半の予約は開始時刻が異なるので、施設IDと開始時刻を組にした一意制約を通過する。防ぎたいのは、**同じ施設で確定中の予約が同じ時間を占めること**。
 
-### なぜ `RESERVATION` に updated_at があるのか
-予約変更履歴を追跡するため。ただし、**完全な履歴管理（履歴テーブル）**が必要な場合は `ReservationHistory` テーブルを追加する。
+### PostgreSQLで守る条件
 
-### 重複防止の実装
-#### 1. DBレベル：部分インデックス（開始時刻の完全一致のみ）
-```sql
-CREATE UNIQUE INDEX idx_no_duplicate_start_time
-ON Reservation(facility_id, start_time)
-WHERE status = 'confirmed';
-```
-- 同じ施設で**開始時刻が完全に一致する**予約を防ぐ
-- `cancelled` は重複を許可（同じ時間帯を再度予約可能にするため）
-- **重要**：このインデックスだけでは、開始時刻は異なるが時間帯が重複する予約（例：10:00-11:00 と 10:30-11:30）は防げない
-
-#### 2. アプリケーション層：範囲重複チェック（必須）
-予約作成・変更時に、以下のクエリで既存予約との重複を確認する：
-```sql
-SELECT * FROM Reservation
-WHERE facility_id = ?
-  AND status = 'confirmed'
-  AND start_time < ?   -- 新予約の終了時刻
-  AND end_time > ?;    -- 新予約の開始時刻
-```
-- この条件を満たすレコードがあれば、時間帯が重複している
-- DB制約とアプリケーション層の**二重チェック**が必要
-- さらに厳密に行う場合は、トランザクション内で `SELECT FOR UPDATE`（悲観ロック）を使い、チェックからINSERTまでの競合を防ぐ
-
----
-
-## 模範解答のポイント
-
-### なぜこれが模範解答か
-本設計が「良い設計」と言える理由：
-
-1. **現実の問題を解決している**: 「重複予約」という実務で頻出する問題に対し、DB制約とアプリケーション層の両方で対策している
-2. **拡張性がある**: `status` enum を使うことで、将来的に `no_show`（予約したが来なかった）等の状態を追加しやすい
-3. **監査要件を満たしている**: `cancelled_at` や `updated_at` により、管理者が「いつ誰が何をしたか」を追跡できる
-4. **パフォーマンスを考慮している**: 部分インデックスにより、インデックスのサイズを抑えつつ重複を防いでいる
-
-### 初学者が陥りやすい間違いとの対比
-
-| 項目 | ❌ 初学者が陥りがち | ✅ 模範解答 |
-|------|------------------|-----------|
-| **予約重複防止** | 「`facility_id + start_time` の一意制約で防げる」と思い込む | 一意制約は「開始時刻完全一致」しか防げないことを明示し、アプリケーション層での範囲重複チェックも必須としている |
-| **キャンセル処理** | `DELETE` で物理削除 | `status = 'cancelled'` で論理削除。`cancelled_at` で日時も記録 |
-| **パスワード保存** | 平文またはSHA-256 | bcrypt等の専用ハッシュ関数 |
-| **トークン管理** | localStorageにrefreshToken | HttpOnly CookieにrefreshToken、メモリにaccessToken |
-
-### さらなる深掘り（上級者向け）
-
-#### 部分インデックス vs EXCLUDE制約
-PostgreSQLには、より強力な「範囲重複防止」の仕組みとして `EXCLUDE` 制約があります：
+`facility_id` は `uuid`、開始と終了は `timestamptz`、状態は `confirmed` か `cancelled` とし、この4列を `NOT NULL` にする。時刻の範囲を `[開始, 終了)` と表すと、11時に返却した部屋を11時から使える。
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
-ALTER TABLE Reservation
-ADD CONSTRAINT no_overlapping_reservations
-EXCLUDE USING gist (
-  facility_id WITH =,
-  tsrange(start_time, end_time) WITH &&
-)
-WHERE (status = 'confirmed');
+ALTER TABLE reservation
+  ADD CONSTRAINT positive_duration CHECK (start_time < end_time),
+  ADD CONSTRAINT no_overlapping_reservations
+    EXCLUDE USING gist (
+      facility_id WITH =,
+      tstzrange(start_time, end_time, '[)') WITH &&
+    ) WHERE (status = 'confirmed');
 ```
 
-**メリット**: アプリケーション層の範囲重複チェックなしで、DBレベルで「時間帯の重複」を完全に防げます。
+`btree_gist` は施設IDの等価比較に使う。導入にはデータベース側の権限が必要になる。既存テーブルに追加するときは、先に重複と時刻の逆転がないか調べる。
 
-**デメリット**: 
-- GiSTインデックスの作成・更新コストが高い
-- `tsrange` 型の理解が必要
-- PostgreSQL固有の機能であり、他のDB（MySQL等）に移植できない
+### 同時に申し込んだとき
 
-**結論**: 小〜中規模のシステムでは「部分インデックス + アプリケーション層チェック」で十分。大規模または「絶対に重複を許容できない」要件の場合は `EXCLUDE` 制約を検討。
+空き時間の検索は利用者への案内に使う。二人が同じ空き枠を見てから申し込んでも、確定時には上の制約が両方の書き込みを検査する。新規登録と時間変更のどちらでも、この制約との競合（SQLSTATE `23P01`）はトランザクションを取り消してHTTP 409で返す。画面では入力を残し、空き時間を取り直せるようにする。
 
-#### 論理削除の代替案：履歴テーブル
-現状の設計では `status = 'cancelled'` で論理削除していますが、より厳密な履歴管理が必要な場合は以下を検討します：
+### 手元で確かめる例
 
-```sql
-CREATE TABLE ReservationHistory (
-  id UUID PRIMARY KEY,
-  reservation_id UUID NOT NULL,
-  changed_by UUID NOT NULL,
-  old_status VARCHAR(20),
-  new_status VARCHAR(20),
-  changed_at TIMESTAMP NOT NULL DEFAULT NOW()
-);
-```
+会議室Aに10時から11時までの確定予約が1件ある状態から、一行ずつ独立に試す。
 
-**メリット**: 誰がいつどの状態からどの状態に変更したか、完全に追跡可能。
+| 操作 | 結果 |
+| --- | --- |
+| 同じ部屋を10時半から11時半まで予約 | 30分重なるので競合 |
+| 同じ部屋を11時から12時まで予約 | 境界だけが接するので登録できる |
+| 別の部屋を10時半から11時半まで予約 | 登録できる |
+| 開始と終了を両方11時にする | 時間がゼロなので拒否 |
+| 同じ部屋の午後の予約を10時半開始に変更 | 変更を拒否し、元の予約を維持 |
+| 元の予約をキャンセルし、同じ時間帯に入れ直す | キャンセル済みの行は制約の対象から外れる |
 
-**デメリット**: テーブルが増え、クエリが複雑になる。
+### どの記録を残すか
 
-**結論**: 監査要件が厳格な場合（医療、金融等）に採用。一般的なWebサービスでは `updated_at` + `status` で十分なことが多い。
+キャンセル時は `status` と `cancelled_at` を更新する。`updated_at` から分かるのは最後に更新した時刻まで。変更前の時刻や操作した人を追う要件があれば、変更履歴を別に保存し、閲覧範囲と保持期間を決める。
+
+[PostgreSQLの範囲に対する制約](https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT)と[エラーコード一覧](https://www.postgresql.org/docs/current/errcodes-appendix.html)を参照。

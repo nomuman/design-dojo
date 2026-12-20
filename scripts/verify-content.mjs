@@ -78,13 +78,13 @@ async function verifyFile(filePath) {
     // Note: Actual HTTP checks can be slow; enable with --check-links flag
     if (process.argv.includes('--check-links')) {
       try {
-        const response = await fetch(url, { method: 'HEAD', timeout: 5000 });
+        const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
         if (response.status === 404) {
           ERRORS.push(`${relativePath}: Broken link (404): ${url}`);
         } else if (!response.ok) {
           WARNINGS.push(`${relativePath}: Link returned ${response.status}: ${url}`);
         }
-      } catch (e) {
+      } catch {
         WARNINGS.push(`${relativePath}: Could not verify link: ${url}`);
       }
     }
@@ -118,7 +118,6 @@ async function verifyFile(filePath) {
 function parseYaml(yaml) {
   const result = {};
   const lines = yaml.split('\n');
-  let currentKey = null;
   let currentArray = null;
   
   for (const line of lines) {
@@ -137,7 +136,6 @@ function parseYaml(yaml) {
     const match = trimmed.match(/^(\w+):\s*(.*)$/);
     if (match) {
       const [, key, value] = match;
-      currentKey = key;
       
       if (value === '' || value === '[]') {
         currentArray = [];
@@ -188,7 +186,7 @@ async function main() {
     for (const error of ERRORS) {
       console.log(`  - ${error}`);
     }
-    console.log(`\n✅ Content verification failed`);
+    console.log(`\nContent verification failed`);
     process.exit(1);
   }
   

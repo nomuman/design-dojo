@@ -5,59 +5,45 @@ import { RotateCcw, Save } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-
-const SECTIONS = [
-  { id: "folder", label: "フォルダ・ファイル構成" },
-  { id: "tech", label: "技術選定" },
-  { id: "api", label: "API設計" },
-  { id: "db", label: "DB設計" },
-];
-
-function readStoredAnswers(slug: string) {
-  if (typeof window === "undefined") return {};
-
-  const stored = localStorage.getItem(`design-dojo-exercise-${slug}`);
-  if (!stored) return {};
-
-  try {
-    return JSON.parse(stored) as Record<string, string>;
-  } catch {
-    return {};
-  }
-}
+import { clearAnswers, progress, readAnswers, saveAnswers, sections, type Answers } from "@/lib/answers";
 
 export function ExerciseEditor({ slug }: { slug: string }) {
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [saveState, setSaveState] = useState<"idle" | "saved">("idle");
+  const [answers, setAnswers] = useState<Answers>({});
+  const [saved, setSaved] = useState(false);
+  const [warning, setWarning] = useState<string>();
 
   useEffect(() => {
-    queueMicrotask(() => setAnswers(readStoredAnswers(slug)));
+    const stored = readAnswers(slug);
+    queueMicrotask(() => {
+      setAnswers(stored.answers);
+      setWarning(stored.warning);
+      setSaved(false);
+    });
   }, [slug]);
 
-  const handleChange = (sectionId: string, value: string) => {
+  const handleChange = (sectionId: keyof Answers, value: string) => {
     setAnswers((prev) => ({ ...prev, [sectionId]: value }));
-    setSaveState("idle");
+    setSaved(false);
   };
 
   const handleSave = () => {
-    const key = `design-dojo-exercise-${slug}`;
-    localStorage.setItem(key, JSON.stringify(answers));
-    setSaveState("saved");
-    setTimeout(() => setSaveState("idle"), 2000);
+    const ok = saveAnswers(slug, answers);
+    setSaved(ok);
+    setWarning(ok ? undefined : "保存できませんでした。ページを閉じる前に回答をコピーしてください。");
   };
 
   const handleReset = () => {
-    const key = `design-dojo-exercise-${slug}`;
-    localStorage.removeItem(key);
+    if (!window.confirm("この演習の入力と保存した回答を消しますか？")) return;
+    if (!clearAnswers(slug)) {
+      setWarning("保存済みの回答を削除できませんでした。入力は残っています。");
+      return;
+    }
     setAnswers({});
-    setSaveState("idle");
+    setWarning(undefined);
+    setSaved(false);
   };
 
-  const getProgress = () => {
-    const filled = SECTIONS.filter((s) => answers[s.id]?.trim().length > 0).length;
-    return Math.round((filled / SECTIONS.length) * 100);
-  };
-
+  const percent = progress(answers);
   const totalCharacters = Object.values(answers).reduce((sum, value) => sum + value.length, 0);
 
   return (
@@ -66,11 +52,11 @@ export function ExerciseEditor({ slug }: { slug: string }) {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-2">
             <div className="flex items-center gap-3 text-sm">
-              <span className="font-medium">進捗 {getProgress()}%</span>
+              <span className="font-medium">進捗 {percent}%</span>
               <span className="text-muted-foreground">{totalCharacters.toLocaleString()}文字</span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-muted sm:w-64">
-              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${getProgress()}%` }} />
+              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
             </div>
           </div>
           <div className="flex gap-2">
@@ -80,23 +66,24 @@ export function ExerciseEditor({ slug }: { slug: string }) {
             </Button>
             <Button type="button" size="sm" onClick={handleSave}>
               <Save className="size-4" />
-              {saveState === "saved" ? "保存済み" : "保存"}
+              {saved ? "保存済み" : "保存"}
             </Button>
           </div>
         </div>
 
+        {warning && <p role="alert" className="text-sm text-destructive">{warning}</p>}
         <Tabs defaultValue="folder" className="w-full">
           <TabsList className="scrollbar-thin h-10 min-h-10 w-full justify-start overflow-x-auto">
-            {SECTIONS.map((section) => (
+            {sections.map((section) => (
               <TabsTrigger key={section.id} value={section.id} className="flex-none text-xs md:text-sm">
                 {section.label}
-                {answers[section.id]?.trim().length > 0 && (
+                {answers[section.id]?.trim() && (
                   <span className="ml-1 text-xs text-emerald-600">●</span>
                 )}
               </TabsTrigger>
             ))}
           </TabsList>
-          {SECTIONS.map((section) => (
+          {sections.map((section) => (
             <TabsContent key={section.id} value={section.id} className="mt-4 space-y-2">
               <label htmlFor={`${slug}-${section.id}`} className="text-sm font-medium">
                 {section.label}

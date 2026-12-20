@@ -23,8 +23,8 @@ sources:
 | 認証 | カスタムJWT | Auth.js, Clerk | 学習コストと柔軟性のバランス。JWTの仕組みを理解するためにカスタム実装。実務ではAuth.jsやClerkを推奨 |
 | DB | PostgreSQL | MySQL, SQLite | 複雑な制約（部分インデックス、`EXCLUDE`制約等）が必要なため。MySQLでも実現可能だが、PostgreSQLの方が制約表現力が豊富 |
 | ORM | Prisma | Drizzle, TypeORM | マイグレーション管理とリレーション表現力がチーム開発に有利。マイグレーション履歴の管理が組み込みで充実している。個人開発やパフォーマンス重視ならDrizzleも有力 |
-| バリデーション | Zod | Yup, Joi | TypeScriptとの親和性が最高。APIスキーマとフロントスキーマの共有可能。YupはReact Hook Formとの組み合わせで人気だが、Zodの方が型推論が強力 |
-| セキュリティ | HttpOnly Cookie | localStorage | refreshTokenはXSS攻撃を防ぐためHttpOnly Cookieで管理。accessTokenは比較的短命なためlocalStorageでも許容範囲だが、可能ならこちらもCookie管理が理想 |
+| バリデーション | Zod | Yup, Joi | フォームとAPIの入力チェックを共通化でき、検証した値からTypeScriptの型も導ける |
+| 認証情報 | HttpOnly Cookie とメモリ | ブラウザの永続ストレージ | 更新用トークンは JavaScript から読めない Cookie に入れる。短命のアクセストークンはメモリ上で使う |
 
 ## フォルダ構成（模範）
 ```

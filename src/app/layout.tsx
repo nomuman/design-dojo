@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Sidebar } from "@/components/Sidebar";
-import { MermaidInit } from "@/components/MermaidInit";
 import { getAllCases, getAllExercises } from "@/lib/content";
 
 const siteName = "design-dojo";
 const siteDescription =
-  "要件定義、API設計、DB設計、アーキテクチャ設計をケース読解と演習で鍛える体験型ドリル。";
+  "予約システムなどの要件からAPIとデータベースを設計し、自分の回答を設計例と比べられます。";
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
 
 export const metadata: Metadata = {
@@ -78,7 +77,6 @@ export default async function RootLayout({
             {children}
           </div>
         </main>
-        <MermaidInit />
       </body>
     </html>
   );

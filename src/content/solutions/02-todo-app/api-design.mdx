@@ -7,6 +7,7 @@ tags: ["API設計", "REST", "JWT"]
 verified: false
 last_reviewed: null
 sources:
+  - https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie
   - https://datatracker.ietf.org/doc/html/rfc7519
   - https://nextjs.org/docs/app/building-your-application/routing/route-handlers
 ---
@@ -19,7 +20,7 @@ sources:
 **Request**: `{ email: string, password: string }`
 **Response**: `{ accessToken: string }`（refreshToken は HttpOnly Cookie で返却）
 **Error**: 401 Unauthorized
-**備考**: refreshToken を localStorage に保存すると XSS 攻撃を受けるリスクがあるため、必ず HttpOnly Cookie で管理すること
+**保存と更新**　アクセストークンはメモリに置く。更新用Cookieには `HttpOnly` と `Secure` を付け、同一サイト内の利用を想定して `SameSite=Lax` を指定する。スクリプトからのCookieの読み取りを制限してもリクエストは送信できるため、更新時には送信元も検証する。
 
 ### POST /api/auth/refresh
 **Request**: Cookie から refreshToken を読み取る（Body ではない）

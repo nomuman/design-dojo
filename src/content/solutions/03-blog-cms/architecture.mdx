@@ -25,10 +25,10 @@ sources:
 | 認証 | カスタムJWT | Auth.js, Clerk | 学習目的でJWTの仕組みを理解するため。実務ではAuth.jsやClerkを推奨 |
 | DB | PostgreSQL | MySQL, SQLite | enum型、配列型、部分インデックス等、複雑な制約が必要なため |
 | ORM | Prisma | Drizzle, TypeORM | マイグレーション管理とリレーション表現力がチーム開発に有利 |
-| バリデーション | Zod | Yup, Joi | TypeScriptとの親和性が最高。APIスキーマとフロントスキーマの共有可能 |
+| バリデーション | Zod | Yup, Joi | フォームとAPIの入力チェックを共通化でき、検証した値からTypeScriptの型も導ける |
 | 画像ストレージ | Cloudflare R2 | AWS S3, Supabase Storage | S3互換、コストが低い、Cloudflare CDNとの連携が容易 |
 | CDN | Cloudflare | CloudFront, Fastly | グローバルエッジネットワーク、レート制限・WAFが組み込み |
-| セキュリティ | HttpOnly Cookie | localStorage | refreshTokenはXSS攻撃を防ぐためHttpOnly Cookieで管理 |
+| 認証情報 | HttpOnly Cookie とメモリ | ブラウザの永続ストレージ | 更新用トークンは JavaScript から読めない Cookie に入れる。短命のアクセストークンはメモリ上で使う |
 
 ## フォルダ構成（模範）
 ```

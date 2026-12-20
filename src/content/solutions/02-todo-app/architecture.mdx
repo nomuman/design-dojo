@@ -25,10 +25,10 @@ sources:
 | 認証 | カスタムJWT | Auth.js, Clerk | 学習目的でJWTの仕組みを理解するため。実務ではAuth.jsやClerkを推奨 |
 | DB | PostgreSQL | MySQL, SQLite | enum型、配列型、部分インデックス等、複雑な制約が必要なため |
 | ORM | Prisma | Drizzle, TypeORM | マイグレーション管理とリレーション表現力がチーム開発に有利 |
-| バリデーション | Zod | Yup, Joi | TypeScriptとの親和性が最高。APIスキーマとフロントスキーマの共有可能 |
+| バリデーション | Zod | Yup, Joi | フォームとAPIの入力チェックを共通化でき、検証した値からTypeScriptの型も導ける |
 | 通知キュー | Bull | BullMQ, AWS SQS, RabbitMQ | Redisベースで軽量、遅延実行・再試行・優先度付けが組み込み。Node.jsとの親和性が高い |
 | スケジューラー | node-cron | node-schedule, Inngest | シンプルで導入が容易。ただし本番環境ではInngestの検討も有効 |
-| セキュリティ | HttpOnly Cookie | localStorage | refreshTokenはXSS攻撃を防ぐためHttpOnly Cookieで管理 |
+| 認証情報 | HttpOnly Cookie とメモリ | ブラウザの永続ストレージ | 更新用トークンは JavaScript から読めない Cookie に入れる。短命のアクセストークンはメモリ上で使う |
 
 ## フォルダ構成（模範）
 ```

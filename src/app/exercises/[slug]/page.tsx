@@ -1,3 +1,4 @@
+import { MermaidInit } from "@/components/MermaidInit";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -21,12 +22,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: data.meta.title,
     description: data.meta.description,
     alternates: {
-      canonical: `/exercises/${slug}`,
+      canonical: process.env.NEXT_PUBLIC_SITE_URL?.trim() ? `/exercises/${slug}` : undefined,
     },
     openGraph: {
       title: data.meta.title,
       description: data.meta.description,
-      url: `/exercises/${slug}`,
+      url: process.env.NEXT_PUBLIC_SITE_URL?.trim() ? `/exercises/${slug}` : undefined,
     },
   };
 }
@@ -58,7 +59,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ slug:
       </div>
 
       <div className="prose dark:prose-invert max-w-none border p-4 md:p-6 rounded-lg bg-card">
-        <div dangerouslySetInnerHTML={{ __html: data.content }} />
+        <MermaidInit html={data.content} />
       </div>
 
       <div className="space-y-4">

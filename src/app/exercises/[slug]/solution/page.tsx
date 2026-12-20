@@ -1,3 +1,4 @@
+import { MermaidInit } from "@/components/MermaidInit";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -21,12 +22,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: `${data.meta.title} 模範解答`,
     description: data.meta.description,
     alternates: {
-      canonical: `/exercises/${slug}/solution`,
+      canonical: process.env.NEXT_PUBLIC_SITE_URL?.trim() ? `/exercises/${slug}/solution` : undefined,
     },
     openGraph: {
       title: `${data.meta.title} 模範解答`,
       description: data.meta.description,
-      url: `/exercises/${slug}/solution`,
+      url: process.env.NEXT_PUBLIC_SITE_URL?.trim() ? `/exercises/${slug}/solution` : undefined,
     },
   };
 }
@@ -60,7 +61,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
         </TabsList>
         {data.sections.map((section) => (
           <TabsContent key={section.id} value={section.id} className="prose dark:prose-invert mt-6 max-w-none">
-            <div dangerouslySetInnerHTML={{ __html: section.content }} />
+            <MermaidInit html={section.content} />
           </TabsContent>
         ))}
         <TabsContent value="diff" className="mt-6">

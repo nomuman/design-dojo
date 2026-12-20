@@ -5,26 +5,12 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, CircleDotDashed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { progress, readAnswers } from "@/lib/answers";
 
 type ExerciseSummary = {
   slug: string;
   title: string;
 };
-
-const SECTION_IDS = ["folder", "tech", "api", "db"];
-
-function getStoredProgress(slug: string) {
-  const stored = localStorage.getItem(`design-dojo-exercise-${slug}`);
-  if (!stored) return 0;
-
-  try {
-    const answers = JSON.parse(stored) as Record<string, string>;
-    const filled = SECTION_IDS.filter((id) => answers[id]?.trim().length > 0).length;
-    return Math.round((filled / SECTION_IDS.length) * 100);
-  } catch {
-    return 0;
-  }
-}
 
 export function ProgressOverview({ exercises }: { exercises: ExerciseSummary[] }) {
   const [progressBySlug, setProgressBySlug] = useState<Record<string, number>>({});
@@ -32,7 +18,7 @@ export function ProgressOverview({ exercises }: { exercises: ExerciseSummary[] }
   useEffect(() => {
     queueMicrotask(() => {
       setProgressBySlug(
-        Object.fromEntries(exercises.map((exercise) => [exercise.slug, getStoredProgress(exercise.slug)]))
+        Object.fromEntries(exercises.map((exercise) => [exercise.slug, progress(readAnswers(exercise.slug).answers)]))
       );
     });
   }, [exercises]);

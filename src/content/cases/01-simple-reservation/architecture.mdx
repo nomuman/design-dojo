@@ -18,11 +18,11 @@ sources:
 ## 技術スタック
 - **フロントエンド**: Next.js (App Router)
 - **バックエンド**: Next.js API Routes（単一コードベースで十分な規模感）
-- **認証**: Auth.js（旧 NextAuth.js）→ カスタムJWT実装に移行（学習目的と柔軟性のため）
+- **認証**: トークンの発行と更新の流れを学ぶため、この演習ではJWTを扱う
 - **DB**: PostgreSQL（予約データの整合性重視。部分インデックスや排他制約が豊富）
 - **ORM**: Prisma（型安全・マイグレーションの容易さ）
 - **バリデーション**: Zod（API入出力の型安全）
-- **セキュリティ**: refreshToken は HttpOnly Cookie で管理。localStorage には保存しない（XSS対策）
+- **セキュリティ**: 更新用トークンには `HttpOnly` と `Secure` を指定したCookieを使う。認証情報はブラウザの永続ストレージに置かない
 
 ## フォルダ構成
 ```
