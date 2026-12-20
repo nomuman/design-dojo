@@ -1,103 +1,51 @@
 ---
-title: "アーキテクチャ・技術選定"
-description: "TODOタスク管理アプリのアーキテクチャと技術スタックの選定理由"
+title: "期限の変更と通知の分担"
+description: "タスクを更新する処理と通知を実行する処理の間に、取り消し可能な予定を置きます。"
 difficulty: "beginner"
 order: 2
 tags: ["アーキテクチャ", "技術選定"]
-verified: false
-last_reviewed: null
+verified: true
+last_reviewed: "2026-12-20"
 sources:
-  - https://nextjs.org/docs
-  - https://authjs.dev/
-  - https://www.prisma.io/docs
-  - https://zod.dev/
-  - https://github.com/OptimalBits/bull
+  - https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS
+  - https://www.postgresql.org/docs/current/transaction-iso.html
 ---
 
-# アーキテクチャ・技術選定
+# 期限の変更と通知の分担
 
-## 技術スタック
-- **フロントエンド**: Next.js (App Router)
-- **バックエンド**: Next.js API Routes
-- **認証**: カスタムJWT（学習目的）
-- **DB**: PostgreSQL
-- **ORM**: Prisma
-- **バリデーション**: Zod
-- **セキュリティ**: refreshToken は HttpOnly Cookie で管理
-- **通知キュー**: Redis + Bull（または BullMQ）
-- **スケジューラー**: node-cron（または Inngest）
+## 期限が変わるたびに予定を作り直す
 
-## フォルダ構成
-```
-app/
-├── api/
-│   ├── auth/
-│   │   ├── login/route.ts
-│   │   └── refresh/route.ts
-│   ├── tasks/
-│   │   ├── route.ts              # GET, POST
-│   │   └── [id]/
-│   │       ├── route.ts          # GET, PATCH, DELETE
-│   │       └── shares/
-│   │           └── route.ts      # GET, POST
-│   │           └── [shareId]/
-│   │               └── route.ts  # DELETE
-│   └── categories/
-│       └── route.ts              # GET, POST
-├── (auth)/
-│   ├── login/page.tsx
-│   └── register/page.tsx
-├── tasks/
-│   ├── page.tsx
-│   ├── new/page.tsx
-│   └── [id]/page.tsx
-└── categories/
-    └── page.tsx
+タスクと送信予定を同じデータベースに置きます。期限を変更したら、タスクの通知用の版を一つ進め、古い版で待っている予定を取り消します。新しい版の予定も同じトランザクションで作ります。一方だけ保存されると、画面と通知の時刻が食い違うためです。
+
+```text
+app/api/
+  tasks/route.ts
+  tasks/[id]/route.ts
+  tasks/[id]/shares/route.ts
+  categories/route.ts
+  notifications/route.ts
 lib/
-├── db.ts              # Prisma Client singleton
-├── auth.ts            # JWT署名・検証
-├── validation.ts      # Zod schemas
-└── queue.ts           # Bull Queue 初期化
+  tasks/access.ts
+  tasks/change.ts
+  tasks/search.ts
+  reminders/plan.ts
+  reminders/deliver.ts
 workers/
-├── notification.ts    # 通知ワーカー（キュー処理）
-└── overdue-check.ts   # 期限切れチェック（cron）
+  reminders.ts
 ```
 
-## 重要な設計判断
+`access.ts` は所有者と共有先を見て、その人に許可した操作を返します。`change.ts` は編集と予定の変更をまとめます。`deliver.ts` はタスクの最新状態を読んでから通知欄に1件追加します。
 
-### なぜ Redis + Bull を使うのか
-期限通知を実装する際の選択肢と比較：
+## 時間を待つ方法
 
-| 方式 | メリット | デメリット | 結論 |
-|------|---------|-----------|------|
-| **ポーリング**（フロントエンド） | 実装が簡単 | 無駄なリクエスト、スケールしない | ❌ 避ける |
-| **DBトリガー** | DBレベルで自動化 | ビジネスロジックをDBに閉じ込め、保守が困難 | ❌ 避ける |
-| **Cron + 直接送信** | シンプル | 大量通知時に主処理をブロック、再試行が困難 | △ 小規模のみ |
-| **Cron + Queue** | 処理の分散、再試行、並列処理が容易 | Redis等のインフラが必要 | ✅ 推奨 |
+| 方法 | 利点 | 気を付けること |
+| --- | --- | --- |
+| 毎分タスクを検索する | 最初の試作が短い | 対象の検索と、どこまで通知したかの管理が要る |
+| 実行時刻を指定できるキュー | 処理の並列数や再試行を調整できる | DBへの保存とキューへの登録の一方だけが成功し得る |
+| DBに送信予定を置き、毎分取り出す | タスクと同時に予定を書き換えられる | 待ち行列が増えたとき、最古の未処理時刻を監視する必要がある |
 
-**Bull（または BullMQ）を選ぶ理由**：
-- Redisベースの軽量なキューシステム
-- ジョブの遅延実行（`delay` オプション）、再試行（`attempts`）、優先度付けが組み込み
-- Node.jsエコシステムとの親和性が高く、Prismaと同じプロセス内で動作可能
-- ただし、本番環境で本格的なスケジューリングが必要な場合は **Inngest** や **Temporal** の検討も有効
+この規模では三つ目を使います。1分おきに動かしても、処理が4分以上遅れれば期限切れ通知の目標を守れません。件数に加えて、いつ届くはずだった通知が残っているかを見ます。
 
-### なぜ `workers/` ディレクトリを分けるのか
-Next.js API Routes は HTTP リクエストに応答するため、バックグラウンドでの継続的処理（cron、キュー消費）には不向きです。
+## 処理が途中で止まったら
 
-`workers/` を分離することで：
-- API サーバーとワーカープロセスを**独立してスケール**できる
-- ワーカーの障害が API サーバーに影響しない
-- ただし、開発環境では ` concurrently ` 等で同時起動する必要がある
-
-### なぜ `NOTIFICATION_LOG` を独立テーブルにするのか
-通知履歴を `TASK` にカラムとして持つ場合との比較：
-
-- **TASKにカラム追加**: `notified_at`（datetime）
-  - ❌ 通知方法（メール/アプリ内）の区別ができない
-  - ❌ 通知失敗時の再試行履歴が残らない
-  - ❌ 共有相手への通知に対応できない
-
-- **独立テーブル**: `NOTIFICATION_LOG`
-  - ✅ 「誰に」「どの方法で」「成功したか」を完全に追跡
-  - ✅ 再試行時に過去の失敗履歴を参照可能
-  - ✅ 拡張性：プッシュ通知、Slack通知等への追加が容易
+アプリ内通知の書き込みと、予定を送信済みにする処理は一緒に確定します。メールなど外部への配信を加えると、送信後に接続が切れて成否が分からない場合があります。配信先で同じ依頼を識別できるか、再試行と照合の方法を別に決めます。

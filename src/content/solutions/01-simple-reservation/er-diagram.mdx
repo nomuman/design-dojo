@@ -1,23 +1,24 @@
 ---
-title: "模範解答：DB設計"
-description: "シンプル予約システムのDB設計・模範解答"
+title: "部屋が空いていることをDBで保証する"
+description: "会議室と予約時間に排他制約を置き、作成と変更で同じ重複を防ぎます。"
 difficulty: "beginner"
 order: 1
 tags: ["DB設計", "ER図", "PostgreSQL"]
 verified: true
-last_reviewed: "2026-05-17"
+last_reviewed: "2026-12-20"
 sources:
-  - https://www.postgresql.org/docs/current/rangetypes.html
-  - https://www.postgresql.org/docs/current/sql-createindex.html
+  - https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT
+  - https://www.postgresql.org/docs/current/errcodes-appendix.html
+  - https://www.postgresql.org/docs/current/btree-gist.html
 ---
 
-# 模範解答：DB設計
+# 部屋が空いていることをDBで保証する
 
 ```mermaid
 erDiagram
     USER ||--o{ RESERVATION : makes
     FACILITY ||--o{ RESERVATION : booked_by
-    
+
     USER {
         uuid id PK
         string email UK
@@ -26,7 +27,7 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
-    
+
     FACILITY {
         uuid id PK
         string name
@@ -35,13 +36,13 @@ erDiagram
         string image_url
         datetime created_at
     }
-    
+
     RESERVATION {
         uuid id PK
         uuid user_id FK
         uuid facility_id FK
-        datetime start_time
-        datetime end_time
+        timestamptz start_time
+        timestamptz end_time
         string purpose
         enum status "confirmed|cancelled"
         datetime cancelled_at

@@ -1,54 +1,76 @@
-# design-dojo
+# 設計道場
 
-同じ施設に二人が同時に予約を入れたら、どこで重複を防ぎますか。まず[予約システムの要件](src/content/exercises/01-simple-reservation.mdx)を読み、APIとテーブルを設計します。書き終えたら[設計事例](src/content/cases/01-simple-reservation)と比べてください。
+会議室Aの10時から11時までが予約済みです。10時半から1時間の申し込みが届いたら、どこで重複を防ぎますか。
 
-## 実装している機能
+トップページの時刻を15分ずつ動かすと、重なる時間が変わります。別の部屋を選んだ場合と、11時ちょうどから使う場合も試せます。
 
-- 予約システム、Todoアプリ、ブログCMSの設計事例と演習
-- MDXで管理する要件、アーキテクチャ、API、ER図の表示
-- 4つの項目に分けた演習回答の入力・保存・削除
-- 保存した回答と模範解答を見比べる画面
-- 回答の入力状況に基づく進捗表示
+![予約が30分重なるケース。開始時刻や部屋を変えて結果を確かめられます](docs/booking.png)
 
-回答は「保存」を押したときに、このブラウザの `localStorage` へ保存します。保存できない場合は入力を残して通知します。ページを閉じる前に回答をコピーしてください。
+## 3つの設計問題
 
-進捗は入力項目の充足率で、設計の正しさの採点ではありません。比較画面も回答を表示するもので、AIによる自動評価は実装していません。
+| 題材 | 考えること | 設計例 |
+| --- | --- | --- |
+| [会議室の予約](src/content/exercises/01-simple-reservation.mdx) | 2人の申し込みが同時に届いたときに片方だけを確定する | [時間帯の排他制約](src/content/solutions/01-simple-reservation/er-diagram.mdx) |
+| [タスクの共有と通知](src/content/exercises/02-todo-app.mdx) | 締切変更の直後に古い通知を送らない | [送信予定と再試行](src/content/solutions/02-todo-app/er-diagram.mdx) |
+| [記事の編集と公開](src/content/exercises/03-blog-cms.mdx) | 承認待ちの本文や画像を読者に見せない | [版を指定した承認](src/content/solutions/03-blog-cms/er-diagram.mdx) |
+
+「構成」「技術選定」「API設計」「DB設計」に分けて自分の案を書きます。「設計例と並べる」を選ぶと、今の項目に対応する例と比較できます。進捗には、入力した項目の数を表示します。
+
+![左の回答欄と右のテーブル設計を並べたDB設計の練習画面](docs/compare.png)
+
+## 回答の保存と書き出し
+
+入力はこのサイトを開いたブラウザの `localStorage` に自動保存されます。ホームから直近の演習の未記入項目に戻れます。同じブラウザを使う人も回答を読めます。実際の顧客情報や認証情報は書かないでください。
+
+- **書き出す**　4項目の回答をテキストファイルとして手元に残します。ブラウザ内のデータを消す前に利用できます。
+- **保存できないとき**　入力は画面に残ります。書き出すか、空き容量やブラウザ設定を確認して保存を再試行してください。
+- **複数タブ**　別のタブでの変更を検出すると上書きを止めます。入力中の回答を書き出し、ページを開き直して保存済みの内容と比較してください。
+- **クリア**　確認後に、その演習の回答だけを消します。
 
 ## ローカルで起動する
 
-Node.js 22.19以上とpnpm 10を使います。フレームワークはNext.js 16、画面はReact 19とTypeScriptで実装しています。
+Node.js 22.19以上とpnpm 10を使います。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-ブラウザで `http://localhost:3000` を開きます。
+[localhost:3000](http://localhost:3000) を開きます。教材を編集したら `pnpm dev` を起動し直してMDXから画面用のデータを生成します。
 
-## 確認とビルド
+## テストとビルド
 
 ```sh
+node scripts/build-content.mjs
 pnpm lint
+pnpm exec tsc --noEmit
 pnpm test
-node scripts/verify-content.mjs
+pnpm run build
 ```
 
-コンテンツ検査はMDXの必須項目、日付形式、空の図などを調べます。教材の設計内容が正しいことを保証する検査ではありません。
+- [回答と予約のテスト](tests/answers.test.ts)で保存・再開・書き出しと時間帯の判定を確認します。
+- [教材の検査](scripts/verify-content.mjs)で必須項目、章の不足、JSON例、図の空欄を調べます。教材全体の検査だけを実行するには `node scripts/verify-content.mjs` を使います。
+- [SQLのテスト](tests/examples.test.ts)はMDXに掲載したSQLを直接読み、PGliteの一時データベースで実行します。このテストで扱うのは、単一接続での処理です。複数の接続が書き込む場合には、[同時実行の確認手順](tests/concurrency.md)を使います。教材に記載した応答時間は設計上の目標です。
 
-`pnpm build` はコンテンツの生成後にOpenNextのCloudflare向けビルドを実行します。Cloudflareへの配備設定は [wrangler.jsonc](wrangler.jsonc) と [open-next.config.ts](open-next.config.ts) にあります。
+`pnpm run build` はOpenNextでCloudflare向けの成果物を生成します。公開するサイトのURLは `NEXT_PUBLIC_SITE_URL` で指定します。未設定のときは特定の配信先を正規URLとして埋め込みません。
 
-公開する場合は `NEXT_PUBLIC_SITE_URL` に自分のサイトのURLを指定します。未設定のときは、特定の配信先を正規URLとして出力しません。
+### ブラウザで操作を確認する
 
-## コードと教材
+```sh
+pnpm exec playwright install chromium
+pnpm run build:web
+pnpm run test:browser
+```
 
-| 場所 | 内容 |
-|---|---|
-| [src/app](src/app) | 事例・演習・解答の画面 |
-| [ExerciseEditor.tsx](src/components/ExerciseEditor.tsx) | 回答の入力とブラウザ内保存 |
-| [DiffViewer.tsx](src/components/DiffViewer.tsx) | 保存済み回答の比較用表示 |
-| [src/content](src/content) | 事例、演習、模範解答のMDX |
-| [scripts/verify-content.mjs](scripts/verify-content.mjs) | 教材ファイルの検査 |
+[操作テスト](tests/browser/exercises.spec.ts)では、キーボードでの予約時刻の変更、回答の復元、図のテキスト表示、別タブとの競合、保存できないときの書き出しを確認します。画面の横幅と一部のアクセシビリティ項目も検査します。`pnpm start` で同じビルドを [localhost:3000](http://127.0.0.1:3000) に起動できます。
 
-## ライセンス
+## 実装を読む
+
+- [時刻のシミュレーション](src/components/ReservationTrial.tsx)と[重複判定](src/lib/schedule.ts)
+- [演習の入力欄](src/components/ExerciseEditor.tsx)と[回答の保存・復元](src/lib/answers.ts)
+- [回答と設計例の比較](src/components/DiffViewer.tsx)と[教材の本文](src/content)
+- [Cloudflareの設定](wrangler.jsonc)と[OpenNextの設定](open-next.config.ts)
+
+見出しには [Gen Interface JP](https://github.com/yamatoiizuka/gen-interface-jp)（[SIL Open Font License 1.1](public/Gen-Interface-JP-OFL.txt)）を使用しています。本文は端末のフォントで表示します。
 
 このリポジトリにはコード全体のライセンスを設定していません。依存ライブラリの利用条件は各ライブラリに従います。

@@ -1,157 +1,45 @@
 ---
-title: "DB設計・ER図"
-description: "ブログ/CMSのデータベース設計とER図"
+title: "公開中の版と編集中の版"
+description: "記事のIDと版番号を分けて、管理者が確認した内容を指定できるようにします。"
 difficulty: "beginner"
 order: 3
 tags: ["DB設計", "ER図", "PostgreSQL"]
-verified: false
-last_reviewed: null
+verified: true
+last_reviewed: "2026-12-20"
 sources:
-  - https://www.postgresql.org/docs/current/datatype-enum.html
   - https://www.postgresql.org/docs/current/ddl-constraints.html
-  - https://www.postgresql.org/docs/current/tutorial-fk.html
+  - https://www.postgresql.org/docs/current/transaction-iso.html
 ---
 
-# DB設計・ER図
+# 公開中の版と編集中の版
+
+## 記事の住所と内容を分ける
+
+記事のURLは固定しておき、本文や画像を編集するたびに新しい版を作ります。たとえば第2版を公開した後で第3版を書き始めたら、記事の現在の版は3、公開する版は2です。
 
 ```mermaid
 erDiagram
-    USER ||--o{ ARTICLE : writes
-    USER ||--o{ COMMENT : writes
-    USER ||--o{ CATEGORY : manages
+    ACCOUNT ||--o{ ARTICLE : writes
+    ARTICLE ||--|{ ARTICLE_REVISION : has
+    ARTICLE_REVISION ||--o{ REVISION_TAG : carries
+    TAG ||--o{ REVISION_TAG : describes
+    CATEGORY ||--o{ ARTICLE_REVISION : classifies
+    CATEGORY o|--o{ CATEGORY : contains
+    ARTICLE_REVISION ||--o{ REVISION_IMAGE : uses
+    IMAGE ||--o{ REVISION_IMAGE : supplies
     ARTICLE ||--o{ COMMENT : receives
-    ARTICLE ||--o{ ARTICLE_TAG : has
-    TAG ||--o{ ARTICLE_TAG : belongs_to
-    ARTICLE }o--|| CATEGORY : belongs_to
-    COMMENT ||--o{ COMMENT : replies_to
-    
-    USER {
-        uuid id PK
-        string email UK
-        string password_hash
-        string name
-        enum role "admin|editor|reader"
-        datetime created_at
-        datetime updated_at
-    }
-    
-    CATEGORY {
-        uuid id PK
-        string name
-        uuid parent_id FK
-        string slug UK
-        datetime created_at
-    }
-    
-    TAG {
-        uuid id PK
-        string name UK
-        string slug UK
-        datetime created_at
-    }
-    
-    ARTICLE {
-        uuid id PK
-        uuid author_id FK
-        uuid category_id FK
-        string title
-        text summary
-        text content
-        string cover_image_url
-        enum status "draft|pending|published|archived"
-        datetime published_at
-        datetime archived_at
-        datetime created_at
-        datetime updated_at
-    }
-    
-    ARTICLE_TAG {
-        uuid article_id FK
-        uuid tag_id FK
-        PK(article_id, tag_id)
-    }
-    
-    COMMENT {
-        uuid id PK
-        uuid article_id FK
-        uuid author_id FK
-        uuid parent_id FK
-        text content
-        enum status "pending|approved|rejected"
-        datetime created_at
-        datetime updated_at
-    }
+    COMMENT o|--o{ COMMENT : replies
 ```
 
-## 設計ポイント
+## どの列に何を残すか
 
-### なぜ `ARTICLE.status` を enum にするのか
-記事の状態を管理する方法として、以下の選択肢があります：
+- `article` には著者、URL用の名前、現在の版、申請中の版、公開中の版を保存します。
+- `article_revision` は記事IDと版番号を一組で識別します。タイトル、本文、カテゴリ、表紙と本文中の画像、タグの関連付けもその版に固定します。
+- `review_event` に承認者、版、操作、時刻を残せば、公開を取りやめた後にも審査の経緯を追えます。
+- `comment` は記事IDと任意の親コメントIDを持ちます。親と同じ記事であることと、3段目以内に収まることを確認します。
 
-| 設計 | メリット | デメリット | 結論 |
-|------|---------|-----------|------|
-| `is_published` + `is_draft`（2フラグ） | シンプル | 矛盾した状態（両方true）が作れる | ❌ |
-| `published_at`（datetime） | 日時情報を持てる | `archived`（非公開）を表現できない | ❌ |
-| `status` enum + `published_at` | 状態を明確に管理、日時も保持 | カラム数が増える | ✅ |
+## 階層をつなぎ替えるとき
 
-**enum の値と意味**:
-- `draft`: 下書き（著者のみ閲覧可）
-- `pending`: 公開申請中（editorがadminの承認を待っている）
-- `published`: 公開済み（読者が閲覧可）
-- `archived`: 非公開（過去に公開されていたが、現在は非公開）
+カテゴリを自分自身や子孫の下に移そうとすると循環します。更新時に移動先の親をたどり、自分に戻る変更を拒否します。複数人が同時に並べ替える場合はツリーの更新順もそろえます。
 
-### なぜ `CATEGORY` に `parent_id` を持つのか
-カテゴリを階層構造にするため。`parent_id` が `null` なら親カテゴリ、値があれば子カテゴリです。
-
-**自己参照の外部キー**:
-```sql
-ALTER TABLE Category
-ADD CONSTRAINT fk_category_parent
-FOREIGN KEY (parent_id) REFERENCES Category(id);
-```
-
-**階層の深さ制限**:
-- DBレベルでは無限に深くできますが、アプリケーション層で**最大3階層まで**に制限すべきです
-- 深すぎる階層はUI上で表示が困難になり、ユーザビリティが低下する
-
-### なぜ `COMMENT` に `parent_id` を持つのか
-階層コメント（返信）を実現するため。`parent_id` が `null` なら記事への直接コメント、値があれば別コメントへの返信です。
-
-**最大階層の制限**:
-- アプリケーション層で**最大3階層まで**に制限
-- 4階層以上になる場合は、フラットな表示（例: `@username への返信」）にする
-
-**無限階層を防ぐ理由**:
-- UIが複雑になり、インデントが画面幅を超える
-- パフォーマンス劣化（再帰クエリが必要）
-
-### なぜ `ARTICLE` と `TAG` を中間テーブルで紐付けるのか
-1つの記事に複数のタグを付け、1つのタグが複数の記事に付く**多対多**の関係を表現するため。
-
-**複合主キー**:
-```sql
-CREATE TABLE ArticleTag (
-    article_id UUID REFERENCES Article(id) ON DELETE CASCADE,
-    tag_id UUID REFERENCES Tag(id) ON DELETE CASCADE,
-    PRIMARY KEY (article_id, tag_id)
-);
-```
-
-- `ON DELETE CASCADE` で記事またはタグが削除された場合、紐付けも自動削除
-- 複合主キーで「同じ記事に同じタグを重複して付けられない」をDBレベルで保証
-
-### なぜ `USER` に `role` enum を持つのか
-権限管理をシンプルにするため。Role-Based Access Control（RBAC）の基本形です。
-
-**権限の対応表**:
-| アクション | admin | editor | reader |
-|-----------|-------|--------|--------|
-| 記事作成 | ✅ | ✅ | ❌ |
-| 記事編集（自分） | ✅ | ✅ | ❌ |
-| 記事編集（他人） | ✅ | ❌ | ❌ |
-| 記事公開 | ✅ | 承認必要 | ❌ |
-| コメント投稿 | ✅ | ✅ | ✅ |
-| コメント承認 | ✅ | ✅ | ❌ |
-| カテゴリ管理 | ✅ | ❌ | ❌ |
-
-**注意**: 複雑な権限管理が必要になった場合（例: 「特定の記事だけeditorに編集権限を与える」）、`role` enum だけでは不十分になります。その場合は**別途権限テーブル**を検討してください。
+コメントの親は作成時に決め、その後は変更できないようにします。公開側では親を含めてすべて承認済みかを確認します。これで承認待ちのコメントにだけ付いた返信が単独で見えるのを防げます。

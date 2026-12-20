@@ -1,64 +1,64 @@
 ---
-title: "アーキテクチャ・技術選定"
-description: "シンプル予約システムのアーキテクチャと技術スタックの選定理由"
+title: "予約を確定する処理の置き場所"
+description: "入力の誤り、閲覧権限、時間の重複をそれぞれどこで調べるか決めます。"
 difficulty: "beginner"
 order: 1
 tags: ["アーキテクチャ", "技術選定"]
 verified: true
-last_reviewed: "2026-05-17"
+last_reviewed: "2026-12-20"
 sources:
-  - https://nextjs.org/docs
-  - https://authjs.dev/
-  - https://www.prisma.io/docs
-  - https://zod.dev/
+  - https://nextjs.org/docs/app/getting-started/route-handlers
+  - https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT
+  - https://zod.dev/basics
+  - https://www.prisma.io/docs/orm/prisma-migrate/workflows/unsupported-database-features
 ---
 
-# アーキテクチャ・技術選定
+# 予約を確定する処理の置き場所
 
-## 技術スタック
-- **フロントエンド**: Next.js (App Router)
-- **バックエンド**: Next.js API Routes（単一コードベースで十分な規模感）
-- **認証**: トークンの発行と更新の流れを学ぶため、この演習ではJWTを扱う
-- **DB**: PostgreSQL（予約データの整合性重視。部分インデックスや排他制約が豊富）
-- **ORM**: Prisma（型安全・マイグレーションの容易さ）
-- **バリデーション**: Zod（API入出力の型安全）
-- **セキュリティ**: 更新用トークンには `HttpOnly` と `Secure` を指定したCookieを使う。認証情報はブラウザの永続ストレージに置かない
+## 申し込みを受けてから確定するまで
 
-## フォルダ構成
-```
+Next.jsの画面から同じアプリ内のRoute Handlerを呼びます。ここでは、画面と予約処理の境目をHTTPの入力と応答で観察できるようにしています。
+
+| 担当 | 受け持つ判断 |
+| --- | --- |
+| 時刻を選ぶ画面 | 開始と終了が逆ならその場で直せるようにする |
+| Route Handler | セッションと入力の型を確かめ、利用者IDを予約処理へ渡す |
+| 予約処理 | 誰が変更できるか、営業時間内か、すでに始まっていないかを調べる |
+| PostgreSQL | 取り消していない同じ部屋の予約どうしが重なれば、書き込みを拒む |
+
+## 作成と変更の共通部分
+
+```text
 app/
-├── api/
-│   ├── auth/
-│   │   ├── login/route.ts
-│   │   ├── refresh/route.ts
-│   │   └── register/route.ts
-│   ├── reservations/
-│   │   ├── route.ts          # GET, POST
-│   │   └── [id]/
-│   │       ├── route.ts      # GET, PATCH, DELETE
-│   │       └── cancel/
-│   │           └── route.ts  # POST
-│   └── facilities/
-│       └── route.ts          # GET
-├── (auth)/
-│   ├── login/page.tsx
-│   └── register/page.tsx
-├── reservations/
-│   ├── page.tsx
-│   ├── new/page.tsx
-│   └── [id]/page.tsx
-└── facilities/
-    └── page.tsx
+  facilities/page.tsx
+  reservations/new/page.tsx
+  reservations/[id]/page.tsx
+  api/
+    facilities/route.ts
+    facilities/[id]/route.ts
+    reservations/route.ts
+    reservations/[id]/route.ts
+    reservations/[id]/cancel/route.ts
+    auth/login/route.ts
+    auth/refresh/route.ts
 lib/
-├── db.ts          # Prisma Client singleton
-├── auth.ts        # JWT署名・検証
-└── validation.ts  # Zod schemas
+  session.ts
+  booking/
+    input.ts
+    policy.ts
+    reserve.ts
+    change.ts
+    cancel.ts
+    repository.ts
+db/migrations/
 ```
 
-## なぜこの構成か
-- `app/api/` は機能ごとに階層化。RESTfulなURL設計を意識
-- `lib/` は純粋なロジック層。フレームワーク非依存部分を分離
-- Next.js App Router の Server Actions は使用しない。API Routes を使うことで「フロントとバックの境界」を明確にし、設計の学習を促進
-  - HTTPメソッド（GET/POST/PATCH等）の使い分け、ステータスコードの設計、エラーレスポンスの統一など、Web API設計の基礎が身につく
-  - 将来的にモバイルアプリ等の別クライアントが増えても、同じAPIを再利用できる
-- 認証は学習目的でカスタムJWTを採用。ただし実務では Auth.js や Clerk 等の既存ライブラリを検討すべき（セキュリティの専門知識が不要なため）
+`policy.ts` に開始時刻や営業時間の判定を置き、作成と変更から呼びます。`repository.ts` は、たとえば予約の排他制約に違反したときだけ、サービスが扱える「時間帯が埋まった」という結果に変換します。接続障害も同じ結果にすると、利用者は部屋を変えて何度も申し込むことになります。
+
+## どの技術を選ぶか
+
+入力の検証にはZod、ふだんの読み書きにはPrismaを使う想定です。重複の制約はSQLのマイグレーションで明示し、更新後にも効いているかを試します。
+
+- フォーム送信だけならServer Actionsで画面に近いところに書けます。ここでは別のクライアントにもHTTPで同じ応答を返す想定です。
+- 独立したAPIサーバーにすると、画面と別々に更新できます。当面は1チームで運用するため、起動やログの管理を一つにまとめます。
+- 予約を30分刻みの固定枠に分ける方法もあります。15分、45分と長さが変わる題材には、開始と終了を一組で記録する案を採ります。

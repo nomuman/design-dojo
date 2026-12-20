@@ -1,20 +1,17 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { Sidebar } from "@/components/Sidebar";
-import { getAllCases, getAllExercises } from "@/lib/content";
+import { SiteHeader } from "@/components/SiteHeader";
+import { pageMetadata, siteName } from "@/lib/metadata";
 
-const siteName = "design-dojo";
 const siteDescription =
   "予約システムなどの要件からAPIとデータベースを設計し、自分の回答を設計例と比べられます。";
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
 
 export const metadata: Metadata = {
-  metadataBase: siteUrl ? new URL(siteUrl) : undefined,
+  ...pageMetadata(siteName, siteDescription, "/"),
   title: {
     default: siteName,
     template: `%s | ${siteName}`,
   },
-  description: siteDescription,
   applicationName: siteName,
   appleWebApp: {
     capable: true,
@@ -38,20 +35,6 @@ export const metadata: Metadata = {
     ],
   },
   manifest: "/manifest.webmanifest",
-  alternates: siteUrl ? { canonical: "/" } : undefined,
-  openGraph: {
-    type: "website",
-    url: siteUrl ? "/" : undefined,
-    siteName,
-    title: siteName,
-    description: siteDescription,
-    locale: "ja_JP",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: siteName,
-    description: siteDescription,
-  },
 };
 
 export const viewport: Viewport = {
@@ -60,23 +43,21 @@ export const viewport: Viewport = {
   themeColor: "#2563eb",
 };
 
-export default async function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  const cases = await getAllCases();
-  const exercises = await getAllExercises();
-
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ja" className="h-full antialiased">
-      <body className="min-h-full flex">
-        <Sidebar cases={cases} exercises={exercises} />
-        <main className="flex-1 min-w-0 overflow-auto">
-          <div className="mx-auto max-w-4xl px-4 pb-6 pt-[calc(env(safe-area-inset-top)+5rem)] md:p-8">
-            {children}
-          </div>
+    <html lang="ja">
+      <body>
+        <a className="bypass" href="#main">
+          本文へ移動
+        </a>
+        <SiteHeader />
+        <main id="main" className="shell" tabIndex={-1}>
+          {children}
         </main>
+        <footer className="site-foot shell">
+          <span>設計道場</span>
+          <span>回答はこのブラウザに保存されます。同じブラウザを使う人も読めます。</span>
+        </footer>
       </body>
     </html>
   );

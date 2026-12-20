@@ -24,7 +24,7 @@ async function main() {
           },
         },
       });
-      const html = renderToString(content);
+      const html = renderToString(content).replace(/^<h1>[\s\S]*?<\/h1>\s*/, "");
       result[category][key] = { html, frontmatter };
     } catch (err) {
       console.error(`Error compiling MDX: ${srcPath}`);
@@ -33,53 +33,26 @@ async function main() {
     }
   };
 
-  // cases
-  const casesDir = path.join(contentDir, "cases");
-  const caseEntries = await fs.readdir(casesDir, { withFileTypes: true });
-  for (const entry of caseEntries) {
-    if (!entry.isDirectory()) continue;
-    const slug = entry.name;
-    const casePath = path.join(casesDir, slug);
-    const files = await fs.readdir(casePath);
-    for (const file of files) {
-      if (!file.endsWith(".mdx")) continue;
-      await processMdx(
-        path.join(casePath, file),
-        "cases",
-        `${slug}/${file.replace(".mdx", "")}`
-      );
+  for (const category of ["cases", "solutions"]) {
+    const root = path.join(contentDir, category);
+    for (const directory of await fs.readdir(root, { withFileTypes: true })) {
+      if (!directory.isDirectory()) continue;
+      const folder = path.join(root, directory.name);
+      for (const file of await fs.readdir(folder)) {
+        if (!file.endsWith(".mdx")) continue;
+        await processMdx(
+          path.join(folder, file),
+          category,
+          directory.name + "/" + path.basename(file, ".mdx"),
+        );
+      }
     }
   }
 
-  // exercises
-  const exercisesDir = path.join(contentDir, "exercises");
-  const exerciseFiles = await fs.readdir(exercisesDir);
-  for (const file of exerciseFiles) {
-    if (!file.endsWith(".mdx")) continue;
-    const slug = file.replace(".mdx", "");
-    await processMdx(
-      path.join(exercisesDir, file),
-      "exercises",
-      slug
-    );
-  }
-
-  // solutions
-  const solutionsDir = path.join(contentDir, "solutions");
-  const solutionEntries = await fs.readdir(solutionsDir, { withFileTypes: true });
-  for (const entry of solutionEntries) {
-    if (!entry.isDirectory()) continue;
-    const slug = entry.name;
-    const solutionPath = path.join(solutionsDir, slug);
-    const files = await fs.readdir(solutionPath);
-    for (const file of files) {
-      if (!file.endsWith(".mdx")) continue;
-      await processMdx(
-        path.join(solutionPath, file),
-        "solutions",
-        `${slug}/${file.replace(".mdx", "")}`
-      );
-    }
+  const exercises = path.join(contentDir, "exercises");
+  for (const file of await fs.readdir(exercises)) {
+    if (file.endsWith(".mdx"))
+      await processMdx(path.join(exercises, file), "exercises", path.basename(file, ".mdx"));
   }
 
   const outputPath = path.join(process.cwd(), "src/generated/content.json");

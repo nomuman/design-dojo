@@ -1,107 +1,289 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RotateCcw, Save } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { clearAnswers, progress, readAnswers, saveAnswers, sections, type Answers } from "@/lib/answers";
+import Link from "next/link";
+import { ArrowRight, Check, Columns2, Download } from "lucide-react";
+import {
+  Root as Tabs,
+  Content as TabsContent,
+  List as TabsList,
+  Trigger as TabsTrigger,
+} from "@radix-ui/react-tabs";
+import { MermaidInit } from "@/components/MermaidInit";
+import type { ContentSection } from "@/lib/content";
+import {
+  answerText,
+  completedSections,
+  eraseDraft,
+  loadDraft,
+  sections,
+  storage,
+  storageKey,
+  storeDraft,
+  warningFor,
+  type Draft,
+  type SectionID,
+} from "@/lib/answers";
+import { topic } from "@/lib/topics";
 
-export function ExerciseEditor({ slug }: { slug: string }) {
-  const [answers, setAnswers] = useState<Answers>({});
-  const [saved, setSaved] = useState(false);
-  const [warning, setWarning] = useState<string>();
+type Props = { slug: string; title: string; examples: ContentSection[] };
+
+function download(title: string, draft: Draft) {
+  const url = URL.createObjectURL(
+    new Blob([answerText(title, draft.answers)], { type: "text/plain;charset=utf-8" }),
+  );
+  const file = document.createElement("a");
+  file.href = url;
+  file.download = draft.slug + ".txt";
+  file.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+export function ExerciseEditor({ slug, title, examples }: Props) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [current, select] = useState<SectionID>("folder");
+  const [compare, setCompare] = useState(false);
+  const [message, setMessage] = useState("");
+  const info = topic(slug, title);
 
   useEffect(() => {
-    const stored = readAnswers(slug);
-    queueMicrotask(() => {
-      setAnswers(stored.answers);
-      setWarning(stored.warning);
-      setSaved(false);
-    });
+    function fromHash() {
+      const section = sections.find((part) => window.location.hash === "#write-" + part.id);
+      if (!section) return;
+      select(section.id);
+      window.requestAnimationFrame(() =>
+        document.getElementById("write")?.scrollIntoView({ block: "start" }),
+      );
+    }
+    const init = window.setTimeout(() => {
+      setDraft(loadDraft(storage(), slug));
+      fromHash();
+    }, 0);
+    const check = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== storageKey(slug)) return;
+      setDraft((value) =>
+        value?.status === "ready" && value.revision !== event.newValue
+          ? { ...value, status: "conflict" }
+          : value,
+      );
+    };
+    window.addEventListener("hashchange", fromHash);
+    window.addEventListener("storage", check);
+    return () => {
+      window.clearTimeout(init);
+      window.removeEventListener("storage", check);
+      window.removeEventListener("hashchange", fromHash);
+    };
   }, [slug]);
 
-  const handleChange = (sectionId: keyof Answers, value: string) => {
-    setAnswers((prev) => ({ ...prev, [sectionId]: value }));
-    setSaved(false);
-  };
+  const warning = draft && warningFor(draft);
+  const unprotected = Boolean(warning && draft && Object.values(draft.answers).some((text) => text?.length));
+  useEffect(() => {
+    if (!unprotected) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    const leave = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (
+        !(target instanceof HTMLAnchorElement) ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.altKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.ctrlKey ||
+        target.download ||
+        target.target === "_blank"
+      )
+        return;
+      const url = new URL(target.href);
+      if (
+        url.origin === location.origin &&
+        url.pathname === location.pathname &&
+        url.search === location.search
+      )
+        return;
+      if (!window.confirm("保存できていない入力があります。書き出さずに移動しますか？")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener("click", leave, true);
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      document.removeEventListener("click", leave, true);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [unprotected]);
 
-  const handleSave = () => {
-    const ok = saveAnswers(slug, answers);
-    setSaved(ok);
-    setWarning(ok ? undefined : "保存できませんでした。ページを閉じる前に回答をコピーしてください。");
-  };
+  function change(id: SectionID, text: string) {
+    if (!draft) return;
+    setMessage("");
+    setDraft(storeDraft(storage(), draft, { ...draft.answers, [id]: text }));
+  }
 
-  const handleReset = () => {
-    if (!window.confirm("この演習の入力と保存した回答を消しますか？")) return;
-    if (!clearAnswers(slug)) {
-      setWarning("保存済みの回答を削除できませんでした。入力は残っています。");
-      return;
-    }
-    setAnswers({});
-    setWarning(undefined);
-    setSaved(false);
-  };
+  function choose(id: SectionID) {
+    select(id);
+    const url = new URL(window.location.href);
+    url.hash = "write-" + id;
+    window.history.replaceState(window.history.state, "", url);
+  }
 
-  const percent = progress(answers);
-  const totalCharacters = Object.values(answers).reduce((sum, value) => sum + value.length, 0);
+  function reset() {
+    if (!draft || !window.confirm("この演習の入力と保存した回答を消しますか？")) return;
+    const next = eraseDraft(storage(), draft);
+    setDraft(next);
+    setMessage(
+      next.status === "ready" ? "この演習の回答を消しました。" : "削除できませんでした。入力は残っています。",
+    );
+  }
+
+  const answers = draft?.answers ?? {};
+  const state =
+    message ||
+    (draft?.status === "ready"
+      ? draft.revision === null
+        ? "このブラウザに自動保存"
+        : "保存済み"
+      : draft
+        ? "自動保存を停止中"
+        : "回答を読み込み中");
+  const index = sections.findIndex((part) => part.id === current);
+  const next = sections[index + 1];
+  const canCompare = examples.length > 0;
 
   return (
-    <Card>
-      <CardContent className="space-y-4 p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-2">
-            <div className="flex items-center gap-3 text-sm">
-              <span className="font-medium">進捗 {percent}%</span>
-              <span className="text-muted-foreground">{totalCharacters.toLocaleString()}文字</span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted sm:w-64">
-              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={handleReset}>
-              <RotateCcw className="size-4" />
-              クリア
-            </Button>
-            <Button type="button" size="sm" onClick={handleSave}>
-              <Save className="size-4" />
-              {saved ? "保存済み" : "保存"}
-            </Button>
-          </div>
+    <section id="write" aria-labelledby="write-title" className="editor">
+      <div className="editor-bar">
+        <h2 id="write-title">自分の設計を書く</h2>
+        <span className="count">
+          {completedSections(answers)} / {sections.length} 項目を記入
+        </span>
+      </div>
+      <div className="save-bar">
+        <span role="status">{state}</span>
+        <div>
+          {draft?.status === "unavailable" && (
+            <button
+              className="text-button"
+              type="button"
+              onClick={() => {
+                setDraft(storeDraft(storage(), draft, answers));
+                setMessage("");
+              }}
+            >
+              保存を再試行
+            </button>
+          )}
+          <button
+            className="text-button"
+            disabled={!draft}
+            type="button"
+            onClick={() => draft && download(info.name, draft)}
+          >
+            <Download size={16} aria-hidden />
+            書き出す
+          </button>
+          <button
+            className="text-button danger"
+            disabled={!draft || draft.status === "conflict"}
+            type="button"
+            onClick={reset}
+          >
+            クリア
+          </button>
         </div>
-
-        {warning && <p role="alert" className="text-sm text-destructive">{warning}</p>}
-        <Tabs defaultValue="folder" className="w-full">
-          <TabsList className="scrollbar-thin h-10 min-h-10 w-full justify-start overflow-x-auto">
-            {sections.map((section) => (
-              <TabsTrigger key={section.id} value={section.id} className="flex-none text-xs md:text-sm">
-                {section.label}
-                {answers[section.id]?.trim() && (
-                  <span className="ml-1 text-xs text-emerald-600">●</span>
+      </div>
+      {warning && (
+        <p role="alert" className="notice">
+          {warning}
+        </p>
+      )}
+      <Tabs value={current} onValueChange={(value) => choose(value as SectionID)}>
+        <TabsList aria-label="記入する項目" className="practice-tabs">
+          {sections.map((part) => (
+            <TabsTrigger value={part.id} key={part.id}>
+              {part.short}
+              {answers[part.id]?.trim() && (
+                <>
+                  <Check size={14} aria-hidden />
+                  <span className="sr-only">記入済み</span>
+                </>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {sections.map((part) => {
+          const sample = examples.find((study) => study.id === part.reference);
+          return (
+            <TabsContent value={part.id} key={part.id}>
+              <div className="editor-prompt">
+                <label htmlFor={"answer-" + part.id}>{part.label}</label>
+                <p id={"hint-" + part.id}>{info.questions[part.id]}</p>
+              </div>
+              {canCompare && (
+                <button
+                  className="text-button compare"
+                  aria-expanded={compare}
+                  onClick={() => setCompare(!compare)}
+                >
+                  <Columns2 size={17} aria-hidden />
+                  {compare ? "設計例を閉じる" : "設計例と並べる"}
+                </button>
+              )}
+              <div className={compare ? "pair" : "single"}>
+                <div className="writing">
+                  {compare && <h3>自分の回答</h3>}
+                  <textarea
+                    id={"answer-" + part.id}
+                    aria-describedby={"hint-" + part.id}
+                    spellCheck={false}
+                    disabled={!draft}
+                    placeholder="採用する案と、その理由をここに書きます。"
+                    value={answers[part.id] ?? ""}
+                    onChange={(event) => change(part.id, event.target.value)}
+                  />
+                  <div className="writer-meta">
+                    <span>{Array.from(answers[part.id] ?? "").length}文字</span>
+                    {next ? (
+                      <button
+                        className="text-button"
+                        onClick={() => {
+                          choose(next.id);
+                          requestAnimationFrame(() => document.getElementById("write")?.scrollIntoView());
+                        }}
+                      >
+                        次は{next.short}
+                        <ArrowRight size={16} aria-hidden />
+                      </button>
+                    ) : !warning && canCompare ? (
+                      <Link href={"/exercises/" + slug + "/solution"}>全体を見直す</Link>
+                    ) : null}
+                  </div>
+                </div>
+                {compare && sample && (
+                  <div className="example">
+                    <h3>設計例</h3>
+                    <div
+                      className="prose resource"
+                      role="region"
+                      aria-label={part.label + "の設計例"}
+                      tabIndex={0}
+                    >
+                      <MermaidInit html={sample.content} />
+                    </div>
+                  </div>
                 )}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {sections.map((section) => (
-            <TabsContent key={section.id} value={section.id} className="mt-4 space-y-2">
-              <label htmlFor={`${slug}-${section.id}`} className="text-sm font-medium">
-                {section.label}
-              </label>
-              <textarea
-                id={`${slug}-${section.id}`}
-                className="min-h-[320px] w-full resize-y rounded-md border bg-background p-3 font-mono text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-ring"
-                placeholder={`${section.label}を記述してください...`}
-                value={answers[section.id] || ""}
-                onChange={(e) => handleChange(section.id, e.target.value)}
-              />
-              <div className="text-right text-xs text-muted-foreground">
-                {(answers[section.id]?.length ?? 0).toLocaleString()}文字
               </div>
             </TabsContent>
-          ))}
-        </Tabs>
-      </CardContent>
-    </Card>
+          );
+        })}
+      </Tabs>
+      {!warning && canCompare && (
+        <Link className="text-link" href={"/exercises/" + slug + "/solution"}>
+          設計例をまとめて読む
+          <ArrowRight size={17} aria-hidden />
+        </Link>
+      )}
+    </section>
   );
 }

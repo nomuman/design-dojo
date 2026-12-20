@@ -1,44 +1,20 @@
-import Link from "next/link";
+import { pageMetadata } from "@/lib/metadata";
 import { getAllCases } from "@/lib/content";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { ProgressOverview } from "@/components/ProgressOverview";
 
-export default async function CasesPage() {
-  const cases = await getAllCases();
+export const metadata = pageMetadata(
+  "設計を読む",
+  "会議室の予約、タスク共有、記事公開を例に、要件からテーブルの制約まで設計の理由をたどります。",
+  "/cases",
+);
 
+export default function CasesPage() {
+  const cases = getAllCases();
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Cases（設計読解）</h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground md:text-base">
-          先輩エンジニアの設計ドキュメントを読み、なぜその技術選定・構成・API設計なのかを理解します。
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {cases.map((c) => (
-          <Link key={c.slug} href={`/cases/${c.slug}`} className="block">
-            <Card className="h-full cursor-pointer transition-colors hover:bg-accent/50">
-              <CardHeader>
-                <div className="flex items-start justify-between gap-3">
-                  <CardTitle className="min-w-0 text-lg">{c.title}</CardTitle>
-                  <Badge className="shrink-0" variant={c.difficulty === "beginner" ? "secondary" : c.difficulty === "advanced" ? "destructive" : "default"}>
-                    {c.difficulty}
-                  </Badge>
-                </div>
-                <CardDescription>{c.description}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-2">
-                  {c.tags?.map((tag) => (
-                    <Badge key={tag} variant="outline">{tag}</Badge>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-        ))}
-      </div>
-    </div>
+    <section className="course">
+      <h1>設計を読む</h1>
+      <p>要件からテーブルの制約まで、設計の理由を順にたどれます。</p>
+      <ProgressOverview exercises={cases} mode="cases" />
+    </section>
   );
 }

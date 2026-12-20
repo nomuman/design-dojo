@@ -1,19 +1,7 @@
 import rawContent from "@/generated/content.json";
+import { readingOrder } from "./topics";
 
-type RawContent = {
-  cases: Record<string, { html: string; frontmatter: Record<string, unknown> }>;
-  exercises: Record<string, { html: string; frontmatter: Record<string, unknown> }>;
-  solutions: Record<string, { html: string; frontmatter: Record<string, unknown> }>;
-};
-
-const content = rawContent as RawContent;
-
-export type ContentSection = {
-  id: string;
-  title: string;
-  content: string;
-};
-
+export type ContentSection = { id: string; title: string; content: string };
 export type ContentMeta = {
   title: string;
   description: string;
@@ -21,168 +9,63 @@ export type ContentMeta = {
   tags?: string[];
   order: number;
 };
+export type ContentItem = ContentMeta & { slug: string };
+type Entry = { html: string; frontmatter: ContentMeta };
 
-export type ContentItem = ContentMeta & {
-  slug: string;
-};
+const exercises = new Map<string, Entry>(Object.entries(rawContent.exercises) as [string, Entry][]);
 
-function getCaseEntries(slug: string) {
-  const prefix = `${slug}/`;
-  const result: Record<string, { html: string; frontmatter: Record<string, unknown> }> = {};
-  for (const [key, entry] of Object.entries(content.cases)) {
-    if (key.startsWith(prefix)) {
-      result[key.slice(prefix.length)] = entry;
-    }
+function chapters(input: Record<string, { html: string; frontmatter: object }>) {
+  const grouped = new Map<string, Map<string, Entry>>();
+  for (const [path, entry] of Object.entries(input)) {
+    const [slug, id] = path.split("/");
+    const parts = grouped.get(slug) ?? new Map<string, Entry>();
+    parts.set(id, entry as Entry);
+    grouped.set(slug, parts);
   }
-  return result;
+  return grouped;
 }
 
-function getSolutionEntries(slug: string) {
-  const prefix = `${slug}/`;
-  const result: Record<string, { html: string; frontmatter: Record<string, unknown> }> = {};
-  for (const [key, entry] of Object.entries(content.solutions)) {
-    if (key.startsWith(prefix)) {
-      result[key.slice(prefix.length)] = entry;
-    }
+const cases = chapters(rawContent.cases);
+const examples = chapters(rawContent.solutions);
+
+function list(entries: Iterable<[string, Entry]>): ContentItem[] {
+  return Array.from(entries, ([slug, entry]) => ({ slug, ...meta(entry) })).sort((a, b) => a.order - b.order);
+}
+
+function meta({ frontmatter }: Entry): ContentMeta {
+  const { title, description, difficulty, tags, order } = frontmatter;
+  return { title, description, difficulty, tags, order };
+}
+
+function read(parts: Map<string, Entry> | undefined, first: string) {
+  const intro = parts?.get(first);
+  if (!intro || !parts) return null;
+  const order = [...readingOrder, ...Array.from(parts.keys()).filter((key) => !readingOrder.includes(key))];
+  const sections: ContentSection[] = order.flatMap((id) => {
+    const entry = parts.get(id);
+    return entry ? [{ id, title: entry.frontmatter.title, content: entry.html }] : [];
+  });
+  return { meta: meta(intro), sections };
+}
+
+export function getAllCases() {
+  const entries = new Map<string, Entry>();
+  for (const [slug, parts] of cases) {
+    const intro = parts.get("requirements");
+    if (intro) entries.set(slug, intro);
   }
-  return result;
+  return list(entries);
 }
-
-export async function getAllCases(): Promise<ContentItem[]> {
-  const slugs = new Set<string>();
-  for (const key of Object.keys(content.cases)) {
-    const slug = key.split("/")[0];
-    if (slug) slugs.add(slug);
-  }
-
-  const items = await Promise.all(
-    Array.from(slugs).map(async (slug) => {
-      const entries = getCaseEntries(slug);
-      const requirements = entries["requirements"];
-      if (!requirements) return null;
-      const frontmatter = requirements.frontmatter;
-      return {
-        slug,
-        title: (frontmatter.title as string) || slug,
-        description: (frontmatter.description as string) || "",
-        difficulty: (frontmatter.difficulty as "beginner" | "intermediate" | "advanced") || "intermediate",
-        tags: (frontmatter.tags as string[]) || [],
-        order: (frontmatter.order as number) || 999,
-      };
-    })
-  );
-
-  return (items.filter(Boolean) as ContentItem[]).sort((a, b) => a.order - b.order);
+export function getAllExercises() {
+  return list(exercises);
 }
-
-export async function getCaseContent(slug: string): Promise<{ meta: ContentMeta; sections: ContentSection[] } | null> {
-  const entries = getCaseEntries(slug);
-  if (Object.keys(entries).length === 0) return null;
-  const keys = Object.keys(entries).sort();
-
-  let meta: ContentMeta = {
-    title: slug,
-    description: "",
-    difficulty: "intermediate",
-    order: 999,
-  };
-
-  const sections: ContentSection[] = [];
-
-  for (const key of keys) {
-    const entry = entries[key];
-    const frontmatter = entry.frontmatter;
-
-    if (key === "requirements") {
-      meta = {
-        title: (frontmatter.title as string) || slug,
-        description: (frontmatter.description as string) || "",
-        difficulty: (frontmatter.difficulty as "beginner" | "intermediate" | "advanced") || "intermediate",
-        tags: (frontmatter.tags as string[]) || [],
-        order: (frontmatter.order as number) || 999,
-      };
-    }
-
-    sections.push({
-      id: key,
-      title: (frontmatter.title as string) || key,
-      content: entry.html,
-    });
-  }
-
-  return { meta, sections };
+export function getCaseContent(slug: string) {
+  return read(cases.get(slug), "requirements");
 }
-
-export async function getAllExercises(): Promise<ContentItem[]> {
-  const entries = Object.entries(content.exercises);
-
-  const items = await Promise.all(
-    entries.map(async ([slug, entry]) => {
-      const frontmatter = entry.frontmatter;
-      return {
-        slug,
-        title: (frontmatter.title as string) || slug,
-        description: (frontmatter.description as string) || "",
-        difficulty: (frontmatter.difficulty as "beginner" | "intermediate" | "advanced") || "intermediate",
-        tags: (frontmatter.tags as string[]) || [],
-        order: (frontmatter.order as number) || 999,
-      };
-    })
-  );
-
-  return items.sort((a, b) => a.order - b.order);
+export function getSolutionContent(slug: string) {
+  return read(examples.get(slug), "architecture");
 }
-
-export async function getExerciseContent(slug: string): Promise<{ meta: ContentMeta; content: string } | null> {
-  const entry = content.exercises[slug];
-  if (!entry) return null;
-
-  return {
-    meta: {
-      title: (entry.frontmatter.title as string) || slug,
-      description: (entry.frontmatter.description as string) || "",
-      difficulty: (entry.frontmatter.difficulty as "beginner" | "intermediate" | "advanced") || "intermediate",
-      tags: (entry.frontmatter.tags as string[]) || [],
-      order: (entry.frontmatter.order as number) || 999,
-    },
-    content: entry.html,
-  };
-}
-
-export async function getSolutionContent(slug: string): Promise<{ meta: ContentMeta; sections: ContentSection[] } | null> {
-  const entries = getSolutionEntries(slug);
-  if (Object.keys(entries).length === 0) return null;
-  const keys = Object.keys(entries).sort();
-
-  let meta: ContentMeta = {
-    title: slug,
-    description: "",
-    difficulty: "intermediate",
-    order: 999,
-  };
-
-  const sections: ContentSection[] = [];
-
-  for (const key of keys) {
-    const entry = entries[key];
-    const frontmatter = entry.frontmatter;
-
-    if (key === "architecture") {
-      meta = {
-        title: (frontmatter.title as string) || slug,
-        description: (frontmatter.description as string) || "",
-        difficulty: (frontmatter.difficulty as "beginner" | "intermediate" | "advanced") || "intermediate",
-        tags: (frontmatter.tags as string[]) || [],
-        order: (frontmatter.order as number) || 999,
-      };
-    }
-
-    sections.push({
-      id: key,
-      title: (frontmatter.title as string) || key,
-      content: entry.html,
-    });
-  }
-
-  return { meta, sections };
+export function getExerciseContent(slug: string) {
+  const entry = exercises.get(slug);
+  return entry ? { meta: meta(entry), content: entry.html } : null;
 }

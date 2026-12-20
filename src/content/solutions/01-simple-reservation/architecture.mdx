@@ -1,58 +1,50 @@
 ---
-title: "模範解答：アーキテクチャ・技術選定"
-description: "シンプル予約システムのアーキテクチャ・技術選定・模範解答"
+title: "作成と変更のルールを一か所に置く"
+description: "どちらからも予約の条件を調べる同じ関数を呼び、確定時にはDBの制約を使います。"
 difficulty: "beginner"
 order: 1
 tags: ["アーキテクチャ", "技術選定"]
 verified: true
-last_reviewed: "2026-05-17"
+last_reviewed: "2026-12-20"
 sources:
-  - https://nextjs.org/docs
-  - https://authjs.dev/
-  - https://www.prisma.io/docs
-  - https://zod.dev/
+  - https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT
+  - https://nextjs.org/docs/app/getting-started/route-handlers
+  - https://zod.dev/basics
+  - https://www.prisma.io/docs/orm/prisma-migrate/workflows/unsupported-database-features
 ---
 
-# 模範解答：アーキテクチャ・技術選定
+# 作成と変更のルールを一か所に置く
 
-## 推奨技術スタック
+## 1件を書き込む経路を短くする
 
-| 層 | 採用技術 | 候補 | 採用理由 |
-|---|---|---|---|
-| フロント | Next.js App Router | Remix, Nuxt | ファイルベースルーティング、Server Componentで初期データ取得がシンプル。Vercelとの親和性が高い |
-| 認証 | カスタムJWT | Auth.js, Clerk | 学習コストと柔軟性のバランス。JWTの仕組みを理解するためにカスタム実装。実務ではAuth.jsやClerkを推奨 |
-| DB | PostgreSQL | MySQL, SQLite | 複雑な制約（部分インデックス、`EXCLUDE`制約等）が必要なため。MySQLでも実現可能だが、PostgreSQLの方が制約表現力が豊富 |
-| ORM | Prisma | Drizzle, TypeORM | マイグレーション管理とリレーション表現力がチーム開発に有利。マイグレーション履歴の管理が組み込みで充実している。個人開発やパフォーマンス重視ならDrizzleも有力 |
-| バリデーション | Zod | Yup, Joi | フォームとAPIの入力チェックを共通化でき、検証した値からTypeScriptの型も導ける |
-| 認証情報 | HttpOnly Cookie とメモリ | ブラウザの永続ストレージ | 更新用トークンは JavaScript から読めない Cookie に入れる。短命のアクセストークンはメモリ上で使う |
-
-## フォルダ構成（模範）
-```
-app/
-├── api/
-│   ├── auth/
-│   ├── reservations/
-│   └── facilities/
-├── (auth)/
-├── reservations/
-└── facilities/
-lib/
-├── db.ts
-├── auth.ts
-└── validation.ts
+```text
+app/api/reservations/
+  route.ts
+  [id]/route.ts
+  [id]/cancel/route.ts
+lib/booking/
+  input.ts
+  policy.ts
+  reserve.ts
+  change.ts
+  cancel.ts
+  repository.ts
+db/migrations/
+  reservation_constraints.sql
 ```
 
-## 重要な設計判断
-### なぜAPI Routesか？
-Server Actionsでも実装可能だが、**APIとしての境界を意識する**ことで、以下が明確になる：
-- フロントとバックの責務分離（UIロジックとビジネスロジックの分離）
-- モバイルアプリ等、別クライアントからの再利用性
-- 認証ミドルウェアの適用範囲が明確になる
-- HTTPメソッド・ステータスコード・エラーレスポンスの設計力が身につく
+変更処理は本人の予約を取り出し、省略された値を補ってから `policy.ts` に渡します。作成処理も同じ入力の形を使います。これで「変更のときだけ営業時間外にできる」という食い違いを減らせます。
 
-### なぜPrismaか？
-Drizzleはクエリビルダーが軽量でパフォーマンスが良いが、以下の理由でPrismaを推奨：
-- マイグレーション管理が組み込みで充実（`prisma migrate dev`/`deploy`）
-- リレーション表現力が高く、チーム開発時の可読性に有利
-- ドキュメントとコミュニティの充実度が高い
-- 個人開発やパフォーマンスがクリティカルな場合はDrizzleも有力な選択肢
+## 採用した案と見送った案
+
+| 候補 | 選択と理由 |
+| --- | --- |
+| 画面の空き枠だけで判定 | 入力中の案内には使う。確定直前に別の人が書き込む場合には対応できない |
+| 固定した枠ごとの一意制約 | 30分ごとに必ず区切るなら分かりやすい。任意の長さを許すと枠への分解が必要 |
+| PostgreSQLの排他制約 | 部屋の一致と時間の重なりを一組で検査できる。拡張機能を導入できる環境を前提に採用 |
+
+入力にはZod、通常の読み書きにはPrismaを使い、排他制約だけはSQLで管理します。制約を取り込むマイグレーションと、重なる時刻を拒むテストを一緒に置きます。
+
+### 自分の案と照らし合わせる
+
+今の設計で、変更処理だけを経由して予約が重なる余地はありませんか。空き時間の検索から書き込みまでに別の予約が入った場合も追ってみてください。

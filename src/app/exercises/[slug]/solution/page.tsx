@@ -1,73 +1,61 @@
-import { MermaidInit } from "@/components/MermaidInit";
+import { pageMetadata } from "@/lib/metadata";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getSolutionContent, getAllExercises } from "@/lib/content";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
+import {
+  Root as Tabs,
+  Content as TabsContent,
+  List as TabsList,
+  Trigger as TabsTrigger,
+} from "@radix-ui/react-tabs";
+import { topic, readingTitles } from "@/lib/topics";
 import { DiffViewer } from "@/components/DiffViewer";
 
-export async function generateStaticParams() {
-  const exercises = await getAllExercises();
+export function generateStaticParams() {
+  const exercises = getAllExercises();
   return exercises.map((e) => ({ slug: e.slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const data = await getSolutionContent(slug);
+  const data = getSolutionContent(slug);
 
   if (!data) return {};
+  const info = topic(slug, data.meta.title);
 
-  return {
-    title: `${data.meta.title} 模範解答`,
-    description: data.meta.description,
-    alternates: {
-      canonical: process.env.NEXT_PUBLIC_SITE_URL?.trim() ? `/exercises/${slug}/solution` : undefined,
-    },
-    openGraph: {
-      title: `${data.meta.title} 模範解答`,
-      description: data.meta.description,
-      url: process.env.NEXT_PUBLIC_SITE_URL?.trim() ? `/exercises/${slug}/solution` : undefined,
-    },
-  };
+  return pageMetadata(info.name + "の設計例", info.decision, "/exercises/" + slug + "/solution");
 }
 
 export default async function SolutionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const data = await getSolutionContent(slug);
+  const data = getSolutionContent(slug);
 
   if (!data) notFound();
-
+  const info = topic(slug, data.meta.title);
   return (
-    <div className="space-y-6 md:space-y-8">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">{data.meta.title}</h1>
-          <p className="text-muted-foreground mt-2 text-sm md:text-base">模範解答です。自分の設計と比較してみましょう。</p>
-        </div>
-        <Link href={`/exercises/${slug}`} className="md:self-auto">
-          <Button variant="outline" className="w-full md:w-auto">演習に戻る</Button>
+    <article className="study">
+      <header className="lesson-heading">
+        <Link className="parent" href={"/exercises/" + slug}>
+          演習に戻る
         </Link>
-      </div>
-
-      <Tabs defaultValue={data.sections[0]?.id} className="w-full">
-        <TabsList className="scrollbar-thin h-10 min-h-10 w-full justify-start overflow-x-auto">
-          {data.sections.map((section) => (
-            <TabsTrigger key={section.id} value={section.id} className="flex-none text-xs md:text-sm">
-              {section.title}
+        <h1>{info.name}の設計例</h1>
+        <p>自分の案と照らし合わせ、判断が違う箇所とその理由を確かめます。</p>
+      </header>
+      <Tabs defaultValue={data.sections[0]?.id}>
+        <TabsList className="practice-tabs" aria-label="読む項目">
+          {data.sections.map((part) => (
+            <TabsTrigger key={part.id} value={part.id}>
+              {readingTitles[part.id] ?? part.title}
             </TabsTrigger>
           ))}
-          <TabsTrigger value="diff" className="flex-none text-xs md:text-sm">自分の回答との比較</TabsTrigger>
         </TabsList>
         {data.sections.map((section) => (
-          <TabsContent key={section.id} value={section.id} className="prose dark:prose-invert mt-6 max-w-none">
-            <MermaidInit html={section.content} />
+          <TabsContent key={section.id} value={section.id}>
+            <DiffViewer slug={slug} section={section} />
           </TabsContent>
         ))}
-        <TabsContent value="diff" className="mt-6">
-          <DiffViewer slug={slug} />
-        </TabsContent>
       </Tabs>
-    </div>
+    </article>
   );
 }

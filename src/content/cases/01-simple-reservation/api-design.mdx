@@ -1,234 +1,66 @@
 ---
-title: "API設計"
-description: "シンプル予約システムのREST API設計"
+title: "予約API"
+description: "空き時間を見てから確定するまでに状況が変わったときの応答を決めます。"
 difficulty: "beginner"
 order: 1
 tags: ["API設計", "REST", "JWT"]
 verified: true
-last_reviewed: "2026-05-17"
+last_reviewed: "2026-12-20"
 sources:
+  - https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes
   - https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie
-  - https://datatracker.ietf.org/doc/html/rfc7519
-  - https://nextjs.org/docs/app/building-your-application/routing/route-handlers
+  - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 ---
 
-# API設計
+# 予約API
 
-## 認証系
+## 空き時間と本人の予約を分けて返す
 
-### POST /api/auth/login
-- **Request**: `{ email: string, password: string }`
-- **Response**: `{ accessToken: string }`（refreshToken は HttpOnly Cookie で返却）
-- **Error**: 401（認証失敗）
-- **保存と更新**　アクセストークンはメモリに置く。更新用Cookieには `HttpOnly` と `Secure` を付け、同一サイト内の利用を想定して `SameSite=Lax` を指定する。スクリプトからのCookieの読み取りを制限してもリクエストは送信できるため、更新時には送信元も検証する。
+空き状況には予約者名と利用目的を含めません。予約者が自分の予定を開いたときは、詳細な情報も返します。
 
-### POST /api/auth/refresh
-- **Request**: Cookie から refreshToken を読み取る（Body ではない）
-- **Response**: `{ accessToken: string }`
-- **Error**: 401（トークン無効・期限切れ）
+| リクエスト | 読める人と返す内容 |
+| --- | --- |
+| `GET /api/facilities` | 全員。部屋の名前と定員 |
+| `GET /api/facilities/{id}?date=2026-05-18` | 全員。施設の現地日付に対応する空き時間、営業時間、写真、説明 |
+| `GET /api/reservations?status=upcoming&limit=20&offset=0` | 本人。予定、過去、キャンセル済みから指定した一覧 |
+| `GET /api/reservations/{id}` | 本人。利用目的を含む1件の詳細 |
 
-## 予約系
+一覧は開始時刻とIDで並べます。最初の20件を読んだ後に新しい予約が入ると、取得位置を件数だけで指定する方式では境目の1件が重複することがあります。更新が多ければ、最後に読んだ開始時刻とIDを次の取得位置に使います。
 
-### GET /api/reservations
-- **Query**: `?status=upcoming|past|cancelled&limit=20&offset=0`
-- **Response**: `{ reservations: Reservation[], total: number }`
-- **Auth**: Required（自分の予約のみ）
+## 予約を作る
 
-### POST /api/reservations
-- **Request**: `{ facilityId: UUID, startTime: ISO8601, endTime: ISO8601, purpose?: string }`
-- **Response**: `201 Created` → `Reservation`
-- **Validation**:
-  - `startTime < endTime`
-  - 施設の営業時間内か
-  - 同じ施設の確定予約と時間帯が重なった場合は、作成・変更ともに排他制約の競合を `409 Conflict` として返す
+`POST /api/reservations` に、会議室のIDとタイムゾーン付きの時刻を渡します。リクエストに予約者のIDは含めません。
 
-### PATCH /api/reservations/[id]
-- **Request**: `{ startTime?: ISO8601, endTime?: ISO8601, purpose?: string }`
-- **制約**: 予約開始時刻前のみ変更可能
-- **Response**: `200 OK` → `Reservation`
+```json
+{
+  "facilityId": "00000000-0000-4000-8000-000000000001",
+  "startTime": "2026-05-18T10:30:00+09:00",
+  "endTime": "2026-05-18T11:30:00+09:00",
+  "purpose": "週次レビュー"
+}
+```
 
-### POST /api/reservations/[id]/cancel
-- **Auth**: Required（予約者本人のみ）
-- **Response**: `200 OK` → `{ id, status: "cancelled", cancelledAt: ISO8601 }`
+確定すると `201 Created` と予約IDを返します。すでに埋まっていたら `409 Conflict` と次の情報を返します。
 
-## エラーレスポンス統一フォーマット
 ```json
 {
   "error": {
     "code": "RESERVATION_CONFLICT",
-    "message": "指定された時間帯は既に予約されています"
+    "message": "時間帯が重なっています。空き時間を更新してください。"
   }
 }
 ```
 
----
+画面は `code` で次の操作を選びます。通信が途切れて結果が分からないときは、自分の予約一覧に反映されたかを確認できるようにします。
 
-## 用語集（Glossary）
+## 変更する、取り消す
 
-### REST API
-HTTPプロトコルを使って、リソース（データ）を操作するための設計指針。URIでリソースを識別し、HTTPメソッド（GET/POST/PATCH/DELETE）で操作を表現します。
+- `PATCH /api/reservations/{id}` で開始、終了、目的の一部を変更します。省略した値は元の値と合わせて検証します。
+- `POST /api/reservations/{id}/cancel` でキャンセルします。再送でキャンセル時刻を書き換えず、すでに取り消していればその結果を返します。
+- 本人が持つ確定中の予約であることと、開始前であることを更新時にも確認します。変更が他の予約と重なったら `409` を返し、元の時間を維持します。
 
-**本ケースでの例**:
-- `GET /api/reservations` → 予約一覧を**取得**（Read）
-- `POST /api/reservations` → 新しい予約を**作成**（Create）
-- `PATCH /api/reservations/[id]` → 既存の予約を**部分的に更新**（Update）
-- `DELETE /api/reservations/[id]` → 予約を**削除**（Delete）
+## ログインが切れたら
 
-**なぜRESTを使うのか**: 一貫性のあるURL設計により、APIの使い方が直感的になります。また、HTTPのキャッシュ機構やステータスコードをそのまま活用できます。
+`POST /api/auth/login` はメールアドレスとパスワードを受け、認証に成功するとアクセストークンを返します。更新用の情報には `Secure` と `HttpOnly` を指定したCookieを使います。
 
-### HTTPメソッド
-| メソッド | 意味 | 冪等性* | 用途 |
-|---------|------|---------|------|
-| **GET** | 取得 | ✅ 冪等 | データの読み込み |
-| **POST** | 作成 | ❌ 非冪等 | 新規リソースの作成 |
-| **PATCH** | 部分更新 | ❌ 非冪等 | 既存リソースの一部変更 |
-| **PUT** | 完全更新 | ✅ 冪等 | リソースの置き換え（全フィールド） |
-| **DELETE** | 削除 | ✅ 冪等 | リソースの削除 |
-
-\* **冪等性（Idempotency）**: 同じリクエストを何度実行しても、結果が同じである性質。GETやDELETEは冪等ですが、POSTは冪等ではありません（2回実行すると2件作成される）。
-
-**なぜ PATCH ではなく PUT を使わないのか**: PUTは「リソース全体の置き換え」を意味します。予約のタイトルだけを変更したい場合に、PUTを使うと他のフィールド（開始時刻等）も毎回送信する必要があり、不便です。PATCHは「部分的な更新」なので、変更したいフィールドだけを送信できます。
-
-### HTTPステータスコード
-| コード | 名称 | 意味 | 本ケースでの例 |
-|--------|------|------|---------------|
-| **200** | OK | 成功 | 予約変更が成功 |
-| **201** | Created | 作成成功 | 新規予約が作成された |
-| **204** | No Content | 成功（レスポンスボディなし） | 予約キャンセル（論理削除） |
-| **400** | Bad Request | リクエストが不正 | バリデーションエラー（必須項目欠落） |
-| **401** | Unauthorized | 認証が必要 | ログインしていないユーザーがAPIを呼んだ |
-| **403** | Forbidden | 権限がない | 他のユーザーの予約を変更しようとした |
-| **404** | Not Found | リソースが存在しない | 存在しない予約IDを指定した |
-| **409** | Conflict | 競合 | 重複予約（時間帯が被っている） |
-| **500** | Internal Server Error | サーバー内部エラー | DB接続失敗等 |
-
-**重要**: 400系（クライアントのミス）と500系（サーバーのミス）を正しく使い分けることが、APIの品質を左右します。予約の重複は「クライアントの入力ミス」ではなく「競合」なので、409を返すのが適切です。
-
-### ISO 8601
-日時の国際標準形式。例: `2024-01-15T10:00:00+09:00`
-
-**なぜ使うのか**: タイムゾーン情報を含むため、世界中のシステム間で日時を正確に伝達できます。`YYYY-MM-DDTHH:mm:ssZ` の形式で、文字列のままでも辞書順ソートが可能です。
-
-### JWT（JSON Web Token）の構造
-JWTは `.` で区切られた3つの部分から構成されます：
-```
-xxxxx.yyyyy.zzzzz
-```
-1. **ヘッダー（Header）**: トークンのタイプ（JWT）と署名アルゴリズム（HS256等）
-2. **ペイロード（Payload）**: ユーザーID、有効期限（exp）等のクレーム
-3. **署名（Signature）**: ヘッダーとペイロードを秘密鍵で署名したもの
-
-**なぜ署名が必要か**: ペイロードの内容が改ざんされていないことを保証するため。署名を検証することで、「このトークンは信頼できる発行者が発行したもの」であると確認できます。
-
----
-
-## 設計の深掘り
-
-### なぜ `POST /api/auth/refresh` のRequest Bodyが空なのか
-リフレッシュトークンは **HttpOnly Cookie** で送信されるため、リクエストボディに含める必要がないからです。
-
-**フローの詳細**:
-1. フロントエンドが `/api/auth/refresh` を呼び出す
-2. ブラウザが自動的にCookie（`refresh_token=...`）をリクエストヘッダーに付与
-3. サーバーがCookieからリフレッシュトークンを取得・検証
-4. 新しいアクセストークンを返す
-
-**なぜBodyに含めないのか**: Bodyに含めると、JavaScriptからアクセス可能な場所にトークンが露出するリスクがあります。CookieはHttpOnly属性によりJavaScriptからアクセスできないため、より安全です。
-
-### なぜ `GET /api/reservations` のQueryに `limit` と `offset` を使うのか
-これは**ページネーション（Pagination）**の基本的な方式です。
-
-**仕組み**:
-- `limit=20&offset=0` → 1ページ目（1〜20件目）
-- `limit=20&offset=20` → 2ページ目（21〜40件目）
-- `limit=20&offset=40` → 3ページ目（41〜60件目）
-
-**なぜページネーションが必要か**: 予約が数千件ある場合、全件を一度に返すとレスポンスが巨大になり、サーバーとクライアント双方のパフォーマンスが劣化します。
-
-**Offset方式のデメリット**: データが頻繁に追加・削除される場合、ページ間で重複や欠落が発生することがあります（「カーソル方式（Cursor Pagination）」はこの問題を解決しますが、実装が少し複雑になります）。
-
-### なぜエラーレスポンスに `code` を含めるのか
-人間向けの `message` だけではなく、マシン向けの `code` も含める理由：
-
-1. **フロントエンドでの分岐**: `code: "RESERVATION_CONFLICT"` を見て、「予約重複時の特別なUI（代替時間帯の提案等）」を表示できる
-2. **多言語対応**: `code` をキーにして、i18nライブラリで各国語のメッセージに変換できる
-3. **ログ分析**: `code` で集計することで、「どのエラーが最も頻発しているか」を分析できる
-
----
-
-## 具体例シナリオ
-
-### シナリオ1: 予約作成の成功フロー
-**状況**: ユーザーが「会議室Aの2024-01-20 10:00〜11:00」を予約する。
-
-**リクエスト**:
-```http
-POST /api/reservations
-Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
-Content-Type: application/json
-
-{
-  "facilityId": "550e8400-e29b-41d4-a716-446655440000",
-  "startTime": "2024-01-20T10:00:00+09:00",
-  "endTime": "2024-01-20T11:00:00+09:00",
-  "purpose": "週次ミーティング"
-}
-```
-
-**サーバー内部の処理**:
-1. JWTを検証 → ユーザーIDを取得
-2. バリデーション（`startTime < endTime`、営業時間内か）
-3. 重複チェック（範囲重複クエリを実行）
-4. `RESERVATION` テーブルにINSERT
-5. 作成された予約データを返す
-
-**レスポンス**:
-```http
-HTTP/1.1 201 Created
-Content-Type: application/json
-
-{
-  "id": "660e8400-e29b-41d4-a716-446655440001",
-  "userId": "770e8400-e29b-41d4-a716-446655440002",
-  "facilityId": "550e8400-e29b-41d4-a716-446655440000",
-  "startTime": "2024-01-20T10:00:00+09:00",
-  "endTime": "2024-01-20T11:00:00+09:00",
-  "purpose": "週次ミーティング",
-  "status": "confirmed",
-  "createdAt": "2024-01-15T09:30:00+09:00"
-}
-```
-
-### シナリオ2: 重複予約の失敗フロー
-**状況**: ユーザーが既に予約済みの時間帯を再度予約しようとする。
-
-**リクエスト**: （上記と同じ内容）
-
-**サーバー内部の処理**:
-1. JWTを検証 → ユーザーIDを取得
-2. バリデーション → OK
-3. 重複チェック → 既存予約がヒット！
-4. トランザクションをロールバック
-5. 409 Conflict を返す
-
-**レスポンス**:
-```http
-HTTP/1.1 409 Conflict
-Content-Type: application/json
-
-{
-  "error": {
-    "code": "RESERVATION_CONFLICT",
-    "message": "指定された時間帯は既に予約されています",
-    "details": {
-      "conflictingReservation": {
-        "id": "880e8400-e29b-41d4-a716-446655440003",
-        "startTime": "2024-01-20T10:30:00+09:00",
-        "endTime": "2024-01-20T11:30:00+09:00"
-      }
-    }
-  }
-}
-```
-
-**フロントエンドでの対応**: `code: "RESERVATION_CONFLICT"` を検出し、「以下の時間帯と重複しています」と、代替案（30分後等）を提案するUIを表示できます。
+`POST /api/auth/refresh` ではこのCookieを使ってアクセストークンを更新します。Cookieを伴う変更操作では、送信元とCSRF対策も確認します。更新に失敗したら `401` で再ログインを促します。

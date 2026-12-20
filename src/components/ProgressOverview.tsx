@@ -1,99 +1,110 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, CircleDotDashed } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { progress, readAnswers } from "@/lib/answers";
+import { ArrowRight, BookOpen, PenLine } from "lucide-react";
+import { completedSections, loadDraft, nextLesson, sections, storage, type Draft } from "@/lib/answers";
+import { topic } from "@/lib/topics";
 
-type ExerciseSummary = {
-  slug: string;
-  title: string;
-};
-
-export function ProgressOverview({ exercises }: { exercises: ExerciseSummary[] }) {
-  const [progressBySlug, setProgressBySlug] = useState<Record<string, number>>({});
-
+type Lesson = { slug: string; title: string };
+export function ProgressOverview({
+  exercises,
+  mode = "home",
+}: {
+  exercises: Lesson[];
+  mode?: "home" | "cases" | "exercises";
+}) {
+  const [drafts, setDrafts] = useState<Draft[]>([]);
   useEffect(() => {
-    queueMicrotask(() => {
-      setProgressBySlug(
-        Object.fromEntries(exercises.map((exercise) => [exercise.slug, progress(readAnswers(exercise.slug).answers)]))
-      );
-    });
+    function update() {
+      const source = storage();
+      setDrafts(exercises.map(({ slug }) => loadDraft(source, slug)));
+    }
+    const timer = setTimeout(update, 0);
+    window.addEventListener("storage", update);
+    window.addEventListener("pageshow", update);
+    window.addEventListener("focus", update);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("storage", update);
+      window.removeEventListener("pageshow", update);
+      window.removeEventListener("focus", update);
+    };
   }, [exercises]);
-
-  const stats = useMemo(() => {
-    const values = exercises.map((exercise) => progressBySlug[exercise.slug] ?? 0);
-    const completed = values.filter((value) => value === 100).length;
-    const started = values.filter((value) => value > 0 && value < 100).length;
-    const average = values.length
-      ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
-      : 0;
-    return { completed, started, average };
-  }, [exercises, progressBySlug]);
-
-  const nextExercise =
-    exercises.find((exercise) => (progressBySlug[exercise.slug] ?? 0) < 100) ?? exercises[0];
-
+  const Heading = mode === "home" ? "h3" : "h2";
+  const next = nextLesson(drafts);
+  const started = drafts.some((item) => completedSections(item.answers) > 0);
+  const exercise = exercises.find((item) => item.slug === next?.slug);
   return (
-    <Card className="bg-card/80">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <CircleDotDashed className="size-4 text-primary" />
-          学習進捗
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-md border p-2.5">
-            <div className="text-xl font-semibold">{stats.average}%</div>
-            <div className="text-xs text-muted-foreground">平均</div>
-          </div>
-          <div className="rounded-md border p-2.5">
-            <div className="text-xl font-semibold">{stats.started}</div>
-            <div className="text-xs text-muted-foreground">着手中</div>
-          </div>
-          <div className="rounded-md border p-2.5">
-            <div className="text-xl font-semibold">{stats.completed}</div>
-            <div className="text-xs text-muted-foreground">完了</div>
-          </div>
+    <>
+      {drafts.some((item) => item.status !== "ready") && (
+        <p role="status" className="notice">
+          一部の回答を読み込めませんでした。演習ページで保存状態を確認してください。
+        </p>
+      )}
+      {started && next && exercise && mode !== "cases" && (
+        <div className="resume">
+          <Link
+            className="action"
+            href={"/exercises/" + next.slug + (next.review ? "/solution" : "#write-" + next.section)}
+          >
+            {topic(exercise.slug, exercise.title).name}
+            {next.review
+              ? "を見直す"
+              : drafts.some((d) => d.slug === next.slug && completedSections(d.answers) > 0)
+                ? "の続きへ"
+                : "を始める"}
+            <ArrowRight aria-hidden size={18} />
+          </Link>
         </div>
-
-        <div className="space-y-3">
-          {exercises.map((exercise) => {
-            const progress = progressBySlug[exercise.slug] ?? 0;
-            return (
-              <Link
-                key={exercise.slug}
-                href={`/exercises/${exercise.slug}`}
-                className="block rounded-md border p-3 transition-colors hover:bg-accent"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="truncate text-sm font-medium">{exercise.title}</span>
-                  {progress === 100 ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
-                  ) : (
-                    <span className="text-xs tabular-nums text-muted-foreground">{progress}%</span>
-                  )}
-                </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-
-        {nextExercise && (
-          <Button asChild className="w-full">
-            <Link href={`/exercises/${nextExercise.slug}`}>
-              続きから始める
-              <ArrowRight className="size-4" />
-            </Link>
-          </Button>
-        )}
-      </CardContent>
-    </Card>
+      )}
+      <ol className="lesson-list">
+        {exercises.map(({ slug, title }, index) => {
+          const info = topic(slug, title);
+          const draft = drafts.find((item) => item.slug === slug);
+          const count = completedSections(draft?.answers ?? {});
+          const unfilled = sections.find((section) => !draft?.answers[section.id]?.trim());
+          const url = "/exercises/" + slug;
+          const open = count && unfilled ? url + "#write-" + unfilled.id : url;
+          return (
+            <li key={slug}>
+              <span className="lesson-number" aria-hidden>
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div className="lesson-copy">
+                <Heading>
+                  <Link href={mode === "cases" ? "/cases/" + slug : open}>{info.name}</Link>
+                </Heading>
+                <p>{info.decision}</p>
+                {mode !== "cases" && (
+                  <span className="count">
+                    <span className="pieces" aria-hidden>
+                      {sections.map((item) => (
+                        <i key={item.id} data-filled={Boolean(draft?.answers[item.id]?.trim())} />
+                      ))}
+                    </span>
+                    {draft && draft.status !== "ready"
+                      ? "保存状態を確認"
+                      : count
+                        ? count + " / " + sections.length + " 項目を記入"
+                        : "未記入"}
+                  </span>
+                )}
+              </div>
+              <div className="lesson-actions">
+                <Link href={"/cases/" + slug} aria-label={info.name + "の設計を読む"}>
+                  <BookOpen size={17} aria-hidden />
+                  設計を読む
+                </Link>
+                <Link href={open} aria-label={info.name + "の演習"}>
+                  <PenLine size={16} aria-hidden />
+                  {count && unfilled ? "続きから" : "演習を開く"}
+                </Link>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }

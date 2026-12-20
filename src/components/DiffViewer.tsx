@@ -1,64 +1,53 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { readAnswers, sections } from "@/lib/answers";
+import Link from "next/link";
+import type { ContentSection } from "@/lib/content";
+import { readAnswers, sections, storageKey } from "@/lib/answers";
+import { MermaidInit } from "@/components/MermaidInit";
 
-export function DiffViewer({ slug }: { slug: string }) {
-  const [{ answers, warning }, setStored] = useState<ReturnType<typeof readAnswers>>({ answers: {} });
-
+export function DiffViewer({ slug, section }: { slug: string; section: ContentSection }) {
+  const [stored, setStored] = useState<ReturnType<typeof readAnswers>>({ answers: {}, warning: undefined });
   useEffect(() => {
-    queueMicrotask(() => setStored(readAnswers(slug)));
+    const load = () => setStored(readAnswers(slug));
+    const timer = window.setTimeout(load, 0);
+    function check(event: StorageEvent) {
+      if (event.key === null || event.key === storageKey(slug)) load();
+    }
+    window.addEventListener("storage", check);
+    window.addEventListener("focus", load);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", check);
+      window.removeEventListener("focus", load);
+    };
   }, [slug]);
-
-  const hasAnyAnswer = Object.values(answers).some((v) => v?.trim().length > 0);
-
-  if (!hasAnyAnswer) {
-    return (
-      <div className="p-8 text-center text-muted-foreground border rounded-lg">
-        <p role="status">{warning ?? "まだ自分の回答が保存されていません。"}</p>
-        <p className="mt-2">
-          演習ページで設計を入力し「保存」ボタンを押すと、ここに表示されます。
-        </p>
-      </div>
-    );
-  }
-
+  const items = sections.filter((part) => part.reference === section.id);
   return (
-    <div className="space-y-6">
-      {warning && <p role="alert" className="text-sm text-destructive">{warning}</p>}
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold">自分の回答</h3>
-        <Badge variant="secondary">比較用表示</Badge>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        ※ 模範解答は「アーキテクチャ」「API設計」「DB設計」タブを参照してください。自分の回答と比較し、「なぜこの設計か」を考えましょう。
-      </p>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {sections.map((section) => {
-          const answer = answers[section.id] || "";
-          const isEmpty = !answer.trim();
-
-          return (
-            <Card key={section.id} className={isEmpty ? "opacity-60" : ""}>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">{section.label}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {isEmpty ? (
-                  <p className="text-sm text-muted-foreground italic">未入力</p>
-                ) : (
-                  <pre className="text-xs bg-muted p-3 rounded-md overflow-auto max-h-[300px] font-mono whitespace-pre-wrap">
-                    {answer}
-                  </pre>
-                )}
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+    <div className="pair read-pair">
+      <section className="my-draft">
+        <h2>自分の回答</h2>
+        {stored.warning && (
+          <p className="notice" role="alert">
+            {stored.warning}
+          </p>
+        )}
+        {items.map((item) => (
+          <div className="answer-summary" key={item.id}>
+            <h3>{item.label}</h3>
+            <pre tabIndex={0}>{stored.answers[item.id]?.trim() ? stored.answers[item.id] : "未記入"}</pre>
+            <Link className="text-link" href={"/exercises/" + slug + "#write-" + item.id}>
+              {item.short}を書き直す
+            </Link>
+          </div>
+        ))}
+      </section>
+      <section className="example">
+        <h2>設計例</h2>
+        <div className="prose resource">
+          <MermaidInit html={section.content} />
+        </div>
+      </section>
     </div>
   );
 }

@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "design-dojo",
-    short_name: "design-dojo",
-    description: "要件定義、API設計、DB設計、アーキテクチャ設計をケース読解と演習で鍛える体験型ドリル。",
+    name: "設計道場",
+    short_name: "設計道場",
+    description: "会議室の予約、タスク共有、記事公開を題材に、設計を書いて例と比べる練習ができます。",
     start_url: "/",
     scope: "/",
     display: "standalone",

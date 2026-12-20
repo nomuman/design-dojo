@@ -1,75 +1,68 @@
-import { MermaidInit } from "@/components/MermaidInit";
+import { pageMetadata } from "@/lib/metadata";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCaseContent, getAllCases } from "@/lib/content";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
+import { MermaidInit } from "@/components/MermaidInit";
+import { ArrowRight } from "lucide-react";
+import {
+  Root as Tabs,
+  Content as TabsContent,
+  List as TabsList,
+  Trigger as TabsTrigger,
+} from "@radix-ui/react-tabs";
+import { topic, readingTitles } from "@/lib/topics";
 
-export async function generateStaticParams() {
-  const cases = await getAllCases();
+export function generateStaticParams() {
+  const cases = getAllCases();
   return cases.map((c) => ({ slug: c.slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const data = await getCaseContent(slug);
+  const data = getCaseContent(slug);
 
   if (!data) return {};
+  const info = topic(slug, data.meta.title);
 
-  return {
-    title: data.meta.title,
-    description: data.meta.description,
-    alternates: {
-      canonical: process.env.NEXT_PUBLIC_SITE_URL?.trim() ? `/cases/${slug}` : undefined,
-    },
-    openGraph: {
-      title: data.meta.title,
-      description: data.meta.description,
-      url: process.env.NEXT_PUBLIC_SITE_URL?.trim() ? `/cases/${slug}` : undefined,
-    },
-  };
+  return pageMetadata(info.name + "の設計", info.decision, "/cases/" + slug);
 }
 
 export default async function CasePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const data = await getCaseContent(slug);
+  const data = getCaseContent(slug);
 
   if (!data) notFound();
-
+  const info = topic(slug, data.meta.title);
   return (
-    <div className="space-y-4 md:space-y-6">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">{data.meta.title}</h1>
-        <div className="flex items-center gap-2 mt-2 flex-wrap">
-          <Badge
-            variant={
-              data.meta.difficulty === "beginner"
-                ? "secondary"
-                : data.meta.difficulty === "advanced"
-                  ? "destructive"
-                  : "default"
-            }
-          >
-            {data.meta.difficulty}
-          </Badge>
-          <p className="text-muted-foreground text-sm md:text-base">{data.meta.description}</p>
-        </div>
-      </div>
-
-      <Tabs defaultValue={data.sections[0]?.id} className="w-full">
-        <TabsList className="scrollbar-thin h-10 min-h-10 w-full justify-start overflow-x-auto">
-          {data.sections.map((section) => (
-            <TabsTrigger key={section.id} value={section.id} className="flex-none text-xs md:text-sm">
-              {section.title}
+    <article className="study">
+      <header className="lesson-heading">
+        <Link className="parent" href={"/cases"}>
+          設計を読む
+        </Link>
+        <h1>{info.name}</h1>
+        <p>{info.decision}</p>
+      </header>
+      <Tabs defaultValue={data.sections[0]?.id}>
+        <TabsList className="practice-tabs" aria-label="読む項目">
+          {data.sections.map((part) => (
+            <TabsTrigger key={part.id} value={part.id}>
+              {readingTitles[part.id] ?? part.title}
             </TabsTrigger>
           ))}
         </TabsList>
         {data.sections.map((section) => (
-          <TabsContent key={section.id} value={section.id} className="prose dark:prose-invert mt-6 max-w-none">
-            <MermaidInit html={section.content} />
+          <TabsContent key={section.id} value={section.id}>
+            <div className="prose study-text">
+              <MermaidInit html={section.content} />
+            </div>
           </TabsContent>
         ))}
       </Tabs>
-    </div>
+      <Link className="action" href={"/exercises/" + slug}>
+        この題材で設計を書く
+        <ArrowRight size={17} aria-hidden />
+      </Link>
+    </article>
   );
 }

@@ -1,200 +1,118 @@
-#!/usr/bin/env node
-// Content Verification Script
-//
-// Validates MDX content files for:
-// - Required frontmatter fields
-// - External link validity (HTTP status check)
-// - Mermaid diagram syntax (basic checks)
-// - Cases/solutions consistency (API specs, types)
-//
-// Usage: node scripts/verify-content.mjs [file-pattern]
-// Example: node scripts/verify-content.mjs src/content/all.mdx
+import { readFile } from "node:fs/promises";
+import { relative } from "node:path";
+import { glob } from "glob";
+import matter from "gray-matter";
 
-import fs from 'fs/promises';
-import path from 'path';
-import { glob } from 'glob';
+const args = process.argv.slice(2);
+const requested = args.filter((arg) => !arg.startsWith("--"));
+const pattern = requested[0] ?? "src/content/**/*.mdx";
+const errors = [];
+const warnings = [];
+const urls = new Set();
 
-const ERRORS = [];
-const WARNINGS = [];
+function isReviewDate(value) {
+  if (value === null) return true;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
 
-// Required frontmatter fields
-const REQUIRED_FIELDS = ['title', 'description', 'difficulty', 'order', 'tags'];
-const RECOMMENDED_FIELDS = ['verified', 'last_reviewed', 'sources'];
+const nonEmpty = (value) => typeof value === "string" && value.trim().length > 0;
+const check = {
+  title: nonEmpty,
+  description: nonEmpty,
+  difficulty: (value) => ["beginner", "intermediate", "advanced"].includes(value),
+  order: (value) => Number.isSafeInteger(value) && value > 0,
+  tags: (value) => Array.isArray(value) && value.length > 0 && value.every(nonEmpty),
+  verified: (value) => typeof value === "boolean",
+  last_reviewed: isReviewDate,
+  sources: (value) =>
+    Array.isArray(value) &&
+    value.every((raw) => nonEmpty(raw) && URL.canParse(raw) && new URL(raw).protocol === "https:"),
+};
 
-async function verifyFile(filePath) {
-  const content = await fs.readFile(filePath, 'utf-8');
-  const relativePath = path.relative(process.cwd(), filePath);
-  
-  // Parse frontmatter
-  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
-  if (!frontmatterMatch) {
-    ERRORS.push(`${relativePath}: Missing frontmatter`);
+async function inspect(path) {
+  const name = relative(process.cwd(), path);
+  const raw = await readFile(path, "utf8");
+  if (!/^---\r?\n/.test(raw)) {
+    errors.push(name + " の冒頭にメタデータがありません。");
     return;
   }
-  
-  const frontmatter = frontmatterMatch[1];
-  const yaml = parseYaml(frontmatter);
-  
-  // Check required fields
-  for (const field of REQUIRED_FIELDS) {
-    if (!(field in yaml)) {
-      ERRORS.push(`${relativePath}: Missing required frontmatter field: ${field}`);
+  const { data, content } = matter(raw);
+  for (const [key, valid] of Object.entries(check)) {
+    if (!valid(data[key])) errors.push(name + " の " + key + " を確認してください。");
+  }
+  if (data.verified && !data.last_reviewed) errors.push(name + " に確認日がありません。");
+  if (!/^# \S/m.test(content)) errors.push(name + " に題名がありません。");
+  const diagrams = [...content.matchAll(/^```mermaid[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
+  const starts = content.match(/^```mermaid\b/gm) ?? [];
+  if (starts.length !== diagrams.length || diagrams.some(([, body]) => !body.trim()))
+    errors.push(name + " の図が空か閉じていません。");
+  if (name.endsWith("er-diagram.mdx") && !diagrams.some(([, body]) => body.trim().startsWith("erDiagram")))
+    errors.push(name + " にER図がありません。");
+  for (const snippet of content.matchAll(/^```json[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)) {
+    try {
+      JSON.parse(snippet[1]);
+    } catch {
+      errors.push(name + " のJSON例を読み取れません。");
     }
   }
-  
-  // Check recommended fields
-  for (const field of RECOMMENDED_FIELDS) {
-    if (!(field in yaml)) {
-      WARNINGS.push(`${relativePath}: Missing recommended frontmatter field: ${field}`);
-    }
+  const sources = check.sources(data.sources) ? data.sources : [];
+  for (const url of sources) urls.add(url);
+  for (const [, url] of content.matchAll(/\]\((https:\/\/[^\s)]+)\)/g)) {
+    if (!sources.includes(url)) errors.push(name + " の参考リンクを sources に追加してください。");
   }
-  
-  // Check verified field type
-  if ('verified' in yaml && typeof yaml.verified !== 'boolean') {
-    ERRORS.push(`${relativePath}: frontmatter field 'verified' must be a boolean (true/false)`);
+}
+
+function checkChapters(files) {
+  const names = new Set(files.map((file) => relative(process.cwd(), file).replaceAll("\\", "/")));
+  const slugs = new Set();
+  for (const name of names) {
+    const slug = name.match(/^src\/content\/(?:exercises|solutions|cases)\/([^/]+?)(?:\/|\.mdx$)/)?.[1];
+    if (slug) slugs.add(slug);
   }
-  
-  // Check last_reviewed format
-  if ('last_reviewed' in yaml && yaml.last_reviewed !== null) {
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRegex.test(yaml.last_reviewed)) {
-      ERRORS.push(`${relativePath}: frontmatter field 'last_reviewed' must be in YYYY-MM-DD format or null`);
-    }
-  }
-  
-  // Check sources is array (or null/undefined/empty array)
-  if ('sources' in yaml && yaml.sources !== null && yaml.sources !== undefined && !Array.isArray(yaml.sources)) {
-    ERRORS.push(`${relativePath}: frontmatter field 'sources' must be an array or null`);
-  }
-  
-  // Check for broken external links
-  const linkMatches = content.matchAll(/https?:\/\/[^\s\)\]\>]+/g);
-  for (const match of linkMatches) {
-    const url = match[0];
-    // Skip in-code URLs and common false positives
-    if (url.includes('localhost') || url.includes('example.com') || url.endsWith('.svg')) {
-      continue;
-    }
-    // Note: Actual HTTP checks can be slow; enable with --check-links flag
-    if (process.argv.includes('--check-links')) {
-      try {
-        const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
-        if (response.status === 404) {
-          ERRORS.push(`${relativePath}: Broken link (404): ${url}`);
-        } else if (!response.ok) {
-          WARNINGS.push(`${relativePath}: Link returned ${response.status}: ${url}`);
-        }
-      } catch {
-        WARNINGS.push(`${relativePath}: Could not verify link: ${url}`);
+  for (const slug of slugs) {
+    const required = ["exercises/" + slug + ".mdx", "cases/" + slug + "/requirements.mdx"];
+    for (const kind of ["cases", "solutions"])
+      for (const section of ["architecture", "api-design", "er-diagram"]) {
+        required.push(kind + "/" + slug + "/" + section + ".mdx");
       }
-    }
-  }
-  
-  // Check Mermaid blocks for basic syntax issues
-  const mermaidMatches = content.matchAll(/```mermaid\n([\s\S]*?)```/g);
-  for (const match of mermaidMatches) {
-    const mermaidContent = match[1];
-    if (!mermaidContent.trim()) {
-      ERRORS.push(`${relativePath}: Empty Mermaid diagram block`);
-    }
-  }
-  
-  // Check for common hallucination patterns
-  // These are flagged as WARNINGS (not errors) because context matters.
-  // Manual review via content-review skill and PR checklist is required.
-  const hallucinationPatterns = [
-    { pattern: /NextAuth\.js/i, msg: 'Check: "NextAuth.js" mentioned. Ensure it is used as "Auth.js (formerly NextAuth.js)" if referring to the old name' },
-    { pattern: /localStorage.*refreshToken|refreshToken.*localStorage/i, msg: 'Check: localStorage and refreshToken mentioned together. Ensure the text says refreshToken should NOT be in localStorage' },
-    { pattern: /optimistic lock.*duplicate|optimistic locking.*prevent/i, msg: 'Check: Optimistic locking mentioned for duplicate prevention. This is likely incorrect - verify the context' },
-  ];
-  
-  for (const { pattern, msg } of hallucinationPatterns) {
-    if (pattern.test(content)) {
-      WARNINGS.push(`${relativePath}: ${msg}`);
+    for (const part of required) {
+      if (!names.has("src/content/" + part)) errors.push(part + " が不足しています。");
     }
   }
 }
 
-function parseYaml(yaml) {
-  const result = {};
-  const lines = yaml.split('\n');
-  let currentArray = null;
-  
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    
-    // Array item
-    if (trimmed.startsWith('- ')) {
-      if (currentArray !== null) {
-        currentArray.push(trimmed.slice(2).replace(/["']/g, '').trim());
-      }
-      continue;
-    }
-    
-    // Key-value pair
-    const match = trimmed.match(/^(\w+):\s*(.*)$/);
-    if (match) {
-      const [, key, value] = match;
-      
-      if (value === '' || value === '[]') {
-        currentArray = [];
-        result[key] = currentArray;
-      } else if (value === 'true') {
-        result[key] = true;
-        currentArray = null;
-      } else if (value === 'false') {
-        result[key] = false;
-        currentArray = null;
-      } else if (value === 'null') {
-        result[key] = null;
-        currentArray = null;
-      } else if (!isNaN(Number(value)) && value !== '') {
-        result[key] = Number(value);
-        currentArray = null;
-      } else {
-        result[key] = value.replace(/["']/g, '').trim();
-        currentArray = null;
-      }
+async function checkLinks() {
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, {
+        method: "HEAD",
+        redirect: "manual",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (response.status === 404 || response.status === 410) errors.push("リンク先が見つかりません " + url);
+      else if (!response.ok) warnings.push("応答 " + response.status + " を確認してください " + url);
+    } catch {
+      warnings.push("接続できませんでした " + url);
     }
   }
-  
-  return result;
 }
 
-async function main() {
-  const pattern = process.argv[2] || 'src/content/**/*.mdx';
-  console.log(`🔍 Verifying content files matching: ${pattern}`);
-  
-  const files = await glob(pattern, { absolute: true });
-  console.log(`Found ${files.length} files\n`);
-  
-  for (const file of files) {
-    await verifyFile(file);
+if (requested.length > 1 || args.some((value) => value.startsWith("--") && value !== "--check-links"))
+  throw new Error("使い方 node scripts/verify-content.mjs [パターン] [--check-links]");
+const files = (await glob(pattern, { absolute: true, nodir: true })).sort();
+if (files.length === 0) errors.push("対象のファイルがありません。");
+if (!requested.length) checkChapters(files);
+for (const path of files) {
+  try {
+    await inspect(path);
+  } catch (error) {
+    errors.push(relative(process.cwd(), path) + " " + error.message);
   }
-  
-  // Report results
-  if (WARNINGS.length > 0) {
-    console.log(`\n⚠️  Warnings (${WARNINGS.length}):`);
-    for (const warning of WARNINGS) {
-      console.log(`  - ${warning}`);
-    }
-  }
-  
-  if (ERRORS.length > 0) {
-    console.log(`\n❌ Errors (${ERRORS.length}):`);
-    for (const error of ERRORS) {
-      console.log(`  - ${error}`);
-    }
-    console.log(`\nContent verification failed`);
-    process.exit(1);
-  }
-  
-  console.log(`\n✅ All ${files.length} files passed verification`);
-  process.exit(0);
 }
-
-main().catch(err => {
-  console.error('Unexpected error:', err);
-  process.exit(1);
-});
+if (args.includes("--check-links")) await checkLinks();
+for (const message of warnings) console.warn(message);
+for (const message of errors) console.error(message);
+console.log("教材 " + files.length + "件、エラー " + errors.length + "件、警告 " + warnings.length + "件");
+if (errors.length) process.exitCode = 1;

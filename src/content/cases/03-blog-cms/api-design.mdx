@@ -1,141 +1,49 @@
 ---
-title: "API設計"
-description: "ブログ/CMSのREST API設計"
+title: "公開用と管理用のAPI"
+description: "下書きが検索、画像、コメントから見えないように操作ごとの条件を定めます。"
 difficulty: "beginner"
 order: 3
 tags: ["API設計", "REST", "JWT", "RBAC"]
-verified: false
-last_reviewed: null
+verified: true
+last_reviewed: "2026-12-20"
 sources:
-  - https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie
-  - https://datatracker.ietf.org/doc/html/rfc7519
-  - https://nextjs.org/docs/app/building-your-application/routing/route-handlers
+  - https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+  - https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes
+  - https://www.rfc-editor.org/rfc/rfc6585#section-4
 ---
 
-# API設計
+# 公開用と管理用のAPI
 
-## 認証系
+## 読者が使うAPI
 
-### POST /api/auth/login
-- **Request**: `{ email: string, password: string }`
-- **Response**: `{ accessToken: string }`（refreshToken は HttpOnly Cookie で返却）
-- **Error**: 401（認証失敗）
-- **保存と更新**　アクセストークンはメモリに置く。更新用Cookieには `HttpOnly` と `Secure` を付け、同一サイト内の利用を想定して `SameSite=Lax` を指定する。スクリプトからのCookieの読み取りを制限してもリクエストは送信できるため、更新時には送信元も検証する。
+| リクエスト | 返す内容 |
+| --- | --- |
+| `GET /api/public/articles` | 公開中の記事を公開日時順に表示。検索、カテゴリ、タグで絞り込める |
+| `GET /api/public/articles/{slug}` | 現在の公開版の本文と表紙。該当しなければ `404` |
+| `GET /api/public/articles/{slug}/comments` | 公開中の記事に付いた、承認済みのコメントだけ |
+| `GET /api/public/categories` | 公開版にひも付くカテゴリと件数 |
+| `GET /api/public/tags` | 公開版にひも付くタグと件数 |
 
-### POST /api/auth/refresh
-- **Request**: Cookie から refreshToken を読み取る（Body ではない）
-- **Response**: `{ accessToken: string }`
-- **Error**: 401（トークン無効・期限切れ）
+公開記事の詳細に版番号を指定して、過去の版や下書きを取り出すことはできません。上限を超えた要求には `429` と `Retry-After` を返します。
 
-## 公開API（認証不要）
+## 編集者と管理者が使うAPI
 
-### GET /api/public/articles
-- **Query**: `?categorySlug=string&tagSlug=string&authorId=UUID&search=keyword&sort=published_desc|published_asc&limit=20&offset=0`
-- **Response**: `{ articles: ArticleSummary[], total: number }`
-- **制約**: `status: published` の記事のみ返す
-- **レート制限**: 1分間に100リクエスト
+| 操作 | 要求する権限と版 |
+| --- | --- |
+| `POST /api/manage/articles` | 編集者か管理者が記事を作る |
+| `GET /api/manage/articles/{id}` | 本人か管理者だけが編集用の情報を読む |
+| `PATCH /api/manage/articles/{id}` | 本人か管理者が元の版を指定し、新しい版を作る |
+| `POST /api/manage/articles/{id}/submit` | 本人か管理者が最新の版を申請する |
+| `POST /api/manage/articles/{id}/approve` | 管理者が確認した申請中の版を公開する |
+| `POST /api/manage/articles/{id}/archive` | 管理者が公開と審査待ちの状態を解除する |
+| `DELETE /api/manage/articles/{id}` | 本人か管理者が削除し、公開用の参照も外す |
 
-### GET /api/public/articles/[slug]
-- **Response**: `ArticleDetail`
-- **制約**: `status: published` の記事のみ返す
-- **404**: 非公開記事や存在しない記事の場合
+申請時と承認時に版番号を渡します。承認しようとした版がすでに変わっていれば `409` を返します。権限のない公開操作は `403` です。
 
-### GET /api/public/categories
-- **Response**: `{ categories: Category[] }`（階層構造）
+## 画像とコメント
 
-### GET /api/public/tags
-- **Response**: `{ tags: Tag[] }`
+`POST /api/manage/uploads` は記事の編集権限を確認して一時保存先を発行します。`POST /api/manage/uploads/{id}/complete` で検査を依頼し、検査が完了した画像だけを版の作成に使います。
 
-### GET /api/public/articles/[slug]/comments
-- **Response**: `{ comments: Comment[] }`（承認済みのみ、`pending` / `rejected` は除外）
+`POST /api/articles/{id}/comments` はログインを必要とし、本文と任意の親コメントIDを受け取ります。親が別記事に属する場合や、4段目に当たる返信は `422` で拒否します。作成直後の状態は `pending` です。
 
-## 管理API（認証必要）
-
-### GET /api/articles
-- **Query**: `?status=draft|pending|published|archived&limit=20&offset=0`
-- **Response**: `{ articles: Article[], total: number }`
-- **Auth**: Required
-- **権限制御**:
-  - `admin`: 全記事を閲覧可能
-  - `editor`: 自分の記事のみ閲覧可能
-  - `reader`: 403 Forbidden
-
-### POST /api/articles
-- **Request**: `{ title: string, summary?: string, content: string, coverImageUrl?: string, categoryId: UUID, tagIds?: UUID[], status?: "draft"|"pending" }`
-- **Response**: `201 Created` → `Article`
-- **Auth**: Required
-- **権限制御**:
-  - `admin`, `editor`: 作成可能
-  - `editor` が `status: pending` を指定した場合、公開は `admin` の承認待ち
-  - `reader`: 403 Forbidden
-
-### PATCH /api/articles/[id]
-- **Request**: `{ title?: string, summary?: string, content?: string, coverImageUrl?: string, categoryId?: UUID, tagIds?: UUID[], status?: "draft"|"pending"|"published"|"archived" }`
-- **Response**: `200 OK` → `Article`
-- **Auth**: Required
-- **権限制御**:
-  - `admin`: 全記事を編集可能（`status: published` に直接変更可能）
-  - `editor`: 自分の記事のみ編集可能、`status: published` には変更不可（`pending` にする必要あり）
-  - `reader`: 403 Forbidden
-
-### DELETE /api/articles/[id]
-- **Response**: `204 No Content`
-- **Auth**: Required
-- **権限制御**:
-  - `admin`: 全記事を削除可能
-  - `editor`: 自分の記事のみ削除可能
-  - `reader`: 403 Forbidden
-
-## 画像アップロード系
-
-### POST /api/upload/presigned-url
-- **Request**: `{ fileName: string, fileType: "image/jpeg"|"image/png"|"image/gif"|"image/webp", fileSize: number }`
-- **Response**: `{ uploadUrl: string, publicUrl: string, expiresIn: number }`
-- **Validation**: `fileSize <= 5MB` (5,242,880 bytes)
-- **Auth**: Required（記事作成権限を持つユーザー）
-
-## コメント管理系
-
-### GET /api/comments
-- **Query**: `?status=pending|approved|rejected&articleId=UUID&limit=20&offset=0`
-- **Response**: `{ comments: Comment[], total: number }`
-- **Auth**: Required
-- **権限制御**:
-  - `admin`: 全コメントを閲覧可能
-  - `editor`: 自分の記事へのコメントのみ閲覧可能
-  - `reader`: 403 Forbidden
-
-### PATCH /api/comments/[id]/approve
-- **Request**: `\{}`
-- **Response**: `{ id, status: "approved" }`
-- **Auth**: Required
-- **権限制御**:
-  - `admin`: 全コメントを承認可能
-  - `editor`: 自分の記事へのコメントのみ承認可能
-  - `reader`: 403 Forbidden
-
-### PATCH /api/comments/[id]/reject
-- **Request**: `\{}`
-- **Response**: `{ id, status: "rejected" }`
-- **Auth**: Required（権限制御は承認と同じ）
-
-### DELETE /api/comments/[id]
-- **Response**: `204 No Content`
-- **Auth**: Required
-- **権限制御**:
-  - `admin`: 全コメントを削除可能
-  - `editor`: 自分の記事へのコメントのみ削除可能
-  - `reader`: 自分のコメントのみ削除可能
-
-## エラーレスポンス統一フォーマット
-```json
-{
-  "error": {
-    "code": "FORBIDDEN",
-    "message": "この操作を実行する権限がありません",
-    "details": [
-      { "field": "role", "message": "editor には記事の公開権限がありません" }
-    ]
-  }
-}
-```
+管理者か担当編集者が `POST /api/manage/comments/{id}/approve` で承認します。`DELETE /api/manage/comments/{id}` で取り下げたコメントの本文と、その配下の返信は公開しません。

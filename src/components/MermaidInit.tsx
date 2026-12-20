@@ -6,38 +6,58 @@ export function MermaidInit({ html }: { html: string }) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const blocks = container.current?.querySelectorAll("pre > code.language-mermaid");
-    if (!blocks?.length) return;
+    const root = container.current;
+    if (!root) return;
     let cancelled = false;
+    const observer = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        if (target.scrollWidth > target.clientWidth + 1) {
+          target.setAttribute("tabindex", "0");
+        } else {
+          target.removeAttribute("tabindex");
+        }
+      }
+    });
+    root.querySelectorAll("pre,table").forEach((node) => observer.observe(node));
 
     async function draw(nodes: NodeListOf<Element>) {
       const { default: mermaid } = await import("mermaid");
       if (cancelled) return;
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: "strict",
-        theme: document.documentElement.classList.contains("dark") ? "dark" : "default",
-      });
-
+      mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default" });
       for (const code of nodes) {
         const pre = code.parentElement;
         if (cancelled || !pre?.isConnected) return;
-        const graph = document.createElement("div");
-        graph.className = "mermaid";
         const { svg } = await mermaid.render("diagram-" + crypto.randomUUID(), code.textContent ?? "");
         if (cancelled || !pre.isConnected) return;
+        const graph = document.createElement("div");
+        graph.className = "mermaid";
+        graph.setAttribute("role", "region");
+        graph.setAttribute("aria-label", "テーブルの関係図");
         graph.innerHTML = svg;
-        pre.replaceWith(graph);
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "図の定義をテキストで読む";
+        pre.replaceWith(graph, details);
+        details.append(summary, pre);
+        observer.observe(graph);
       }
     }
 
-    void draw(blocks).catch(() => {
-      if (!cancelled) container.current?.querySelectorAll("code.language-mermaid").forEach((code) => {
-        code.parentElement?.setAttribute("aria-label", "図を表示できないため、定義を表示しています");
+    const blocks = root.querySelectorAll("pre > code.language-mermaid");
+    if (blocks.length) {
+      void draw(blocks).catch(() => {
+        if (cancelled) return;
+        for (const code of blocks) {
+          if (code.closest("details")) continue;
+          const message = document.createElement("p");
+          message.textContent = "図を表示できないため、テキストで定義を表示しています。";
+          code.parentElement?.before(message);
+        }
       });
-    });
+    }
     return () => {
       cancelled = true;
+      observer.disconnect();
     };
   }, [html]);
 

@@ -1,215 +1,94 @@
 ---
-title: "模範解答：DB設計"
-description: "TODOタスク管理アプリのDB設計・模範解答"
+title: "同じ期限を二度知らせない"
+description: "予定の版と通知の一意制約を組み合わせて、期限変更と再試行を扱います。"
 difficulty: "beginner"
 order: 2
 tags: ["DB設計", "ER図", "PostgreSQL"]
-verified: false
-last_reviewed: null
+verified: true
+last_reviewed: "2026-12-20"
 sources:
-  - https://www.postgresql.org/docs/current/datatype-enum.html
-  - https://www.postgresql.org/docs/current/ddl-constraints.html
+  - https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE
+  - https://www.postgresql.org/docs/current/sql-insert.html
+  - https://www.postgresql.org/docs/current/indexes-partial.html
+  - https://www.postgresql.org/docs/current/sql-select.html
 ---
 
-# 模範解答：DB設計
+# 同じ期限を二度知らせない
+
+## タスク、予定、受信した通知
 
 ```mermaid
 erDiagram
-    USER ||--o{ TASK : creates
-    USER ||--o{ CATEGORY : owns
-    TASK ||--o{ TASK_CATEGORY : has
-    CATEGORY ||--o{ TASK_CATEGORY : belongs_to
-    TASK ||--o{ TASK_SHARE : shared_via
-    USER ||--o{ TASK_SHARE : receives
-    TASK ||--o{ NOTIFICATION_LOG : generates
-    
-    USER {
-        uuid id PK
-        string email UK
-        string password_hash
-        string name
-        datetime created_at
-        datetime updated_at
-    }
-    
-    CATEGORY {
-        uuid id PK
-        uuid user_id FK
-        string name
-        string color
-        datetime created_at
-    }
-    
+    ACCOUNT ||--o{ TASK : owns
+    ACCOUNT ||--o{ TASK_SHARE : receives
+    TASK ||--o{ TASK_SHARE : permits
+    TASK ||--o{ REMINDER : schedules
+    REMINDER ||--o| NOTIFICATION : produces
     TASK {
         uuid id PK
-        uuid user_id FK
-        string title
-        text description
-        enum priority "low|medium|high"
-        enum status "todo|in_progress|done"
-        datetime due_date
-        datetime started_at
-        datetime completed_at
-        boolean is_overdue
-        datetime created_at
-        datetime updated_at
+        uuid owner_id FK
+        string status
+        timestamptz due_at
+        int version
+        int reminder_version
     }
-    
-    TASK_CATEGORY {
-        uuid task_id FK
-        uuid category_id FK
-        PK(task_id, category_id)
-    }
-    
-    TASK_SHARE {
+    REMINDER {
         uuid id PK
         uuid task_id FK
-        uuid shared_with_user_id FK
-        enum permission "view|edit"
-        datetime created_at
+        int version
+        string kind
+        timestamptz run_at
+        string state
     }
-    
-    NOTIFICATION_LOG {
-        uuid id PK
-        uuid task_id FK
-        uuid user_id FK
-        enum type "due_soon|overdue"
-        enum channel "email|in_app"
-        enum status "pending|sent|failed"
-        datetime scheduled_at
-        datetime sent_at
-        datetime created_at
+    NOTIFICATION {
+        uuid reminder_id PK
+        uuid recipient_id FK
+        timestamptz created_at
     }
 ```
 
-## 設計意図
+`reminder` は `task_id`、`version`、`kind` の組を一意にします。種類は事前通知と期限切れ通知の2つです。通知欄の1行は、元の予定のIDを主キーとします。
 
-### なぜ `TASK.status` を enum にするのか
-タスクの状態を文字列（string）ではなく enum にする理由：
-- **整合性**: `todo`, `in_progress`, `done` 以外の値が入らない（DBレベルで保証）
-- **可読性**: コード上でも `TaskStatus.TODO` のように型安全に扱える
-- **拡張性**: 将来的に `archived`（ゴミ箱）や `cancelled` を追加しやすい
+## 予定を処理する
 
-**重要**: 状態遷移のルール（例：`todo` → `done` はスキップしても良いか？）は**アプリケーション層で制御**する。DB enum は「どの値が許容されるか」を定義するだけで、「どの順序で遷移できるか」は定義しない。
-
-### なぜ `TASK.is_overdue` を持つのか
-期限切れかどうかは `due_date < NOW()` で判定できるため、厳密には冗長です。しかし、以下の理由で保持します：
-- **パフォーマンス**: 一覧表示時に毎回 `NOW()` と比較するより、インデックスを貼った boolean の方が高速
-- **履歴の保存**: 一度期限切れになったタスクを「期限を延長」した場合、過去に期限切れだった記録が残る
-- **ただし**: cronジョブで `is_overdue` を更新する際、トランザクション内で `due_date` も再確認し、競合を防ぐ
-
-### タスク共有の設計：なぜ中間テーブルか
-タスク共有を実装する際の選択肢比較：
-
-| 設計 | メリット | デメリット | 結論 |
-|------|---------|-----------|------|
-| `TASK.shared_with_user_id`（単一FK） | シンプル | 複数人に共有できない | ❌ |
-| `USER.shared_task_ids`（配列） | 追加が容易 | 正規化違反、検索遅い、整合性保てない | ❌ |
-| `TASK_SHARE` 中間テーブル | 複数人共有可能、権限設定可能、整合性保てる | テーブルが増える | ✅ |
-
-**複合ユニーク制約**:
-```sql
-CREATE UNIQUE INDEX idx_task_share_unique
-ON TaskShare(task_id, shared_with_user_id);
-```
-- 同じユーザーに同じタスクを重複して共有できない
-
-### なぜ `NOTIFICATION_LOG` テーブルを分離するのか
-通知を `TASK` にカラムとして持つ場合との比較：
-
-- **TASKにカラム追加**: `notified_at`（datetime）
-  - ❌ 通知方法（メール/アプリ内）の区別ができない
-  - ❌ 通知失敗時の再試行履歴が残らない
-  - ❌ 共有相手への通知に対応できない
-
-- **独立テーブル**: `NOTIFICATION_LOG`
-  - ✅ 「誰に」「どの方法で」「成功したか」を完全に追跡
-  - ✅ 再試行時に過去の失敗履歴を参照可能
-  - ✅ 拡張性：プッシュ通知、Slack通知等への追加が容易
-
-### なぜ `TASK_SHARE` に `id`（独自PK）を持つのか
-`task_id` + `shared_with_user_id` の複合キーでも一意になりますが、独自PKを持つ理由：
-- **将来的な拡張**: 共有設定の変更履歴（「閲覧」→「編集」に変更した記録）を持つ場合、複合キーだと識別が困難
-- **URL設計**: REST APIで共有設定を個別に操作する際（`DELETE /api/task-shares/[id]`）、単一の識別子が必要
-- **ただし**: 現状の要件では複合ユニーク制約（`task_id` + `shared_with_user_id`）も併設する
-
----
-
-## 模範解答のポイント
-
-### なぜこれが模範解答か
-本設計が「良い設計」と言える理由：
-
-1. **非機能要件を満たしている**: 「期限通知は5分以内」という厳格な要件に対し、cron + キュー + ワーカーの分離により、確実かつスケーラブルな通知を実現している
-2. **現実の制約を考慮している**: `is_overdue` の冗長性を受け入れ、パフォーマンスと履歴追跡の両立を図っている
-3. **権限の粒度が適切**: 「閲覧のみ」「編集可能」の2段階で、過度に複雑にならず、かつ実用的な共有機能を実現している
-4. **通知の信頼性**: `NOTIFICATION_LOG` により「誰に」「いつ」「成功したか」を完全に追跡でき、運用時のトラブルシューティングに強い
-
-### 初学者が陥りやすい間違いとの対比
-
-| 項目 | ❌ 初学者が陥りがち | ✅ 模範解答 |
-|------|------------------|-----------|
-| **期限通知** | フロントエンドのポーリング | cron + キュー + ワーカーの分離 |
-| **タスク共有** | `TASK` に `shared_with_user_id`（単一FK） | `TASK_SHARE` 中間テーブル（複数人 + 権限制御） |
-| **通知履歴** | `TASK.notified_at`（単一カラム） | `NOTIFICATION_LOG` 独立テーブル |
-| **期限切れ判定** | 毎回 `due_date < NOW()` で計算 | `is_overdue` フラグ + cron更新 |
-| **状態遷移** | `status` を文字列（string）で管理 | `status` を enum で管理 |
-
-### さらなる深掘り（上級者向け）
-
-#### キューの選定：Bull vs BullMQ vs その他
-Node.jsエコシステムでのキューライブラリ比較：
-
-| ライブラリ | メリット | デメリット | 結論 |
-|-----------|---------|-----------|------|
-| **Bull** | シンプル、ドキュメント豊富、Redisベース | 新機能の開発が停止気味 | ✅ 小〜中規模向け |
-| **BullMQ** | Bullの後継、TypeScriptネイティブ、スケーラブル | 設定が少し複雑 | ✅ 中〜大規模向け |
-| **Bee Queue** | 軽量、シンプル | 機能が少ない | △ 単純な用途向け |
-| **AWS SQS** | マネージド、インフラ不要 | ベンダーロックイン、コスト | △ AWS環境向け |
-| **RabbitMQ** | 豊富な機能、フレキシブル | インフラ管理が必要、学習コスト高 | △ 複雑なワークフロー向け |
-
-**結論**: 現状の要件では **Bull** または **BullMQ** が最適。将来的に「優先度付きキュー」「遅延ジョブ」「ジョブの進捗追跡」が必要になった場合は BullMQ に移行を検討。
-
-#### 通知の配信保証（At-least-once Delivery）
-「期限通知は必ず届ける」という要件がある場合、以下の対策が必要：
-
-1. **キューの永続化**: Redisの `appendfsync` 設定を有効化し、サーバー障害時もジョブが失われないようにする
-2. **再試行（Retry）**: 通知失敗時に、指数関数的バックオフ（1分後→2分後→4分後...）で再試行
-3. **デッドレターキュー（DLQ）**: 一定回数（例: 5回）再試行しても失敗したジョブを別キューに移動し、後で手動確認
-4. **冪等性（Idempotency）**: 同じ通知が2回届いても問題ないように、通知キー（`user_id + task_id + type`）で重複排除
-
-```typescript
-// 冪等性の実装例
-const notificationKey = `notify:${userId}:${taskId}:${type}`;
-const lock = await redis.set(notificationKey, '1', 'EX', 3600, 'NX');
-if (!lock) {
-  // 既に通知済み（1時間以内）
-  return;
-}
-// 通知処理を実行
-```
-
-#### タスク共有の高度な権限設計
-現状の `view` / `edit` ですべてのケースをカバーできない場合：
+次のSQLはアプリ内通知を1件処理する例です。入力の `$1` は、担当する予定のIDです。呼び出し元のトランザクションで、対象のタスク、予定の順に行をロックします。期限の変更も同じ順に行います。
 
 ```sql
--- Permission テーブルを追加
-CREATE TABLE Permission (
-  id UUID PRIMARY KEY,
-  name VARCHAR(50) NOT NULL UNIQUE,  -- 'view', 'edit', 'delete', 'share'
-  description TEXT
-);
-
--- TaskSharePermission 中間テーブル
-CREATE TABLE TaskSharePermission (
-  task_share_id UUID REFERENCES TaskShare(id),
-  permission_id UUID REFERENCES Permission(id),
-  PRIMARY KEY (task_share_id, permission_id)
-);
+INSERT INTO notification (reminder_id, recipient_id, created_at)
+SELECT r.id, t.owner_id, CURRENT_TIMESTAMP
+FROM reminder AS r
+JOIN task AS t ON t.id = r.task_id
+WHERE r.id = $1
+  AND r.state = 'pending'
+  AND r.run_at <= CURRENT_TIMESTAMP
+  AND r.version = t.reminder_version
+  AND t.status <> 'done'
+  AND t.due_at IS NOT NULL
+  AND (
+    (r.kind = 'before' AND CURRENT_TIMESTAMP < t.due_at)
+    OR (r.kind = 'overdue' AND CURRENT_TIMESTAMP >= t.due_at)
+  )
+ON CONFLICT (reminder_id) DO NOTHING
+RETURNING reminder_id;
 ```
 
-**メリット**: 「閲覧 + 編集 + 削除」等、細かい権限の組み合わせが可能。
+挿入できた場合と同じIDの通知がすでに存在した場合は、予定を送信済みにします。版が古い、完了済み、期限が消えた、事前通知の時刻を過ぎて締切に達した場合は取り消します。まだ時刻が来ていない予定は待機のままです。この更新まで同じトランザクションに含めます。
 
-**デメリット**: テーブル・クエリが複雑になる。
+### 予定を探す索引
 
-**結論**: 現状の要件では `view` / `edit` の2値で十分。要件が複雑になった場合に拡張。
+```sql
+CREATE INDEX reminder_waiting
+ON reminder (run_at, id)
+WHERE state = 'pending';
+```
+
+ワーカーを増やすなら、処理するタスクを先に選び、取り込み済みの行をほかのワーカーが待たずに済むよう[PostgreSQLの行ロックとSKIP LOCKED](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE)を検討します。行を読み飛ばす挙動は、利用者が見る一覧には向きません。
+
+## 自分の設計で確かめる
+
+| 試す操作 | 通知欄 |
+| --- | --- |
+| 期限を変更し、古い版の予定を処理 | 増えない |
+| 期限直前に完了とし、送信待ちの予定を処理 | 増えない |
+| 有効な予定を2回処理 | 1件だけ増える |
+| タスクの期限を過ぎてから事前通知を処理 | 事前通知は増えない |
