@@ -47,6 +47,33 @@ async function exportedText(page: Page) {
   return readFile(await file.path(), "utf8");
 }
 
+test("準備中は予約時刻と部屋を固定し、最初の操作から判定を更新する", async ({ page }) => {
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() === "script") await scripts.promise;
+    await route.continue();
+  });
+  const start = page.getByRole("slider", { name: "予約したい時間" });
+  const room = page.getByRole("button", { name: "会議室B" });
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(start).toBeDisabled();
+    await expect(room).toBeDisabled();
+    await expect(page.getByRole("button", { name: "最初に戻す" })).toBeDisabled();
+    await expect(page.getByText(/30分重なります/)).toBeVisible();
+  } finally {
+    scripts.resolve();
+  }
+  await expect(start).toBeEnabled();
+  await start.press("ArrowRight");
+  await expect(start).toHaveValue("645");
+  await expect(start).toHaveAttribute("aria-valuetext", "10:45 – 11:45");
+  await expect(page.locator("output")).toHaveText("10:45 – 11:45");
+  await expect(page.getByText(/15分重なります/)).toBeVisible();
+  await room.click();
+  await expect(page.getByText(/別の部屋なので/)).toBeVisible();
+});
+
 test("予約の終了時刻と次の開始時刻が等しければ重ならない", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/");
@@ -71,6 +98,7 @@ test("選んでいない教材を読み込まず、キーボードで予約の�
   });
   await page.goto("/");
   const start = page.getByRole("slider", { name: "予約したい時間" });
+  await expect(start).toBeEnabled();
   await start.press("ArrowRight");
   await expect(page.getByText(/15分重なります/)).toBeVisible();
   const link = page.getByRole("link", { name: "会議室の予約の演習" });

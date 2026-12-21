@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CircleCheck, Clock3, RotateCcw } from "lucide-react";
 import { checkBooking, formatTime } from "@/lib/schedule";
 
@@ -11,20 +11,27 @@ const ticks = [540, 600, 660, 720, 780];
 const point = (minutes: number) => ((minutes - open) / (close - open)) * 100 + "%";
 
 export function ReservationTrial() {
+  const [ready, setReady] = useState(false);
   const [start, setStart] = useState(630);
   const [room, setRoom] = useState("A");
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setReady(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
   const end = start + length;
   const existing = { start: 600, end: 660, room: "A", confirmed: true };
   const result = checkBooking(existing, { room, start, end });
   const conflict = result.state === "overlap";
   const label = formatTime(start) + " – " + formatTime(end);
   return (
-    <section className="trial" aria-label="予約時刻のシミュレーション">
+    <section className="trial" aria-label="予約時刻のシミュレーション" aria-busy={!ready}>
       <div className="trial-bar">
         <h2>会議室の予定</h2>
         <button
           type="button"
           className="text-button"
+          disabled={!ready}
           onClick={() => {
             setStart(630);
             setRoom("A");
@@ -67,6 +74,7 @@ export function ReservationTrial() {
       <input
         id="trial-start"
         type="range"
+        disabled={!ready}
         aria-valuetext={label}
         value={start}
         min={open}
@@ -78,6 +86,7 @@ export function ReservationTrial() {
         {["A", "B"].map((id) => (
           <button
             className="room-switch"
+            disabled={!ready}
             key={id}
             type="button"
             aria-pressed={room === id}

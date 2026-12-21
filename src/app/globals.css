@@ -584,6 +584,9 @@ h1 {
   cursor: pointer;
   touch-action: pan-y;
 }
+#trial-start:disabled {
+  cursor: wait;
+}
 .trial-room {
   gap: 0.7rem;
 }
