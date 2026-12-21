@@ -17,6 +17,8 @@ sources:
 
 ```mermaid
 erDiagram
+    accTitle: タスクの共有、分類、通知
+    accDescr: タスクごとに共有先と分類を複数持てます。一つの通知予定から送る通知は最大一件です。
     ACCOUNT ||--o{ TASK : owns
     ACCOUNT ||--o{ TASK_SHARE : receives
     TASK ||--o{ TASK_SHARE : grants

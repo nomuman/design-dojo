@@ -143,6 +143,7 @@ test("回答を再読み込みし、キーボードで設計例と図の定義�
   await expect(field).toHaveValue("キャンセルした予約を除く");
   await page.getByRole("button", { name: "設計例と並べる" }).press("Enter");
   const graph = page.getByRole("region", { name: "テーブルの関係図" });
+  await expect(graph.locator("svg")).toHaveAccessibleName("会議室と予約者と予約の関係");
   await expect(graph.locator("svg")).toBeVisible();
   await checkLayout(page);
   await page.getByText("図の定義をテキストで読む").press("Enter");
@@ -196,6 +197,16 @@ test("別のタブで保存された回答を上書きせず、入力途中の�
   await write(other, "まだ保存していない案");
   await expect(other.getByRole("button", { name: "クリア" })).toBeDisabled();
   expect(await exportedText(other)).toContain("まだ保存していない案");
+  const reload = other.getByRole("button", { name: "保存済みの回答を読み込む" });
+  other.once("dialog", (dialog) => dialog.dismiss());
+  await reload.click();
+  await expect(other.locator("#answer-folder")).toHaveValue("まだ保存していない案");
+  other.once("dialog", (dialog) => dialog.accept());
+  await reload.click();
+  await expect(other.locator("#answer-folder")).toHaveValue("先に保存した案");
+  await expect(other.locator("#answer-folder")).toBeFocused();
+  await expect(other.getByRole("alert").filter({ hasText: "別のタブ" })).toBeHidden();
+  await checkLayout(other);
   await page.reload();
   await expect(page.locator("#answer-folder")).toHaveValue("先に保存した案");
 });
@@ -212,4 +223,29 @@ test("ブラウザの保存が無効でも回答を手元に残せる", async ({
   await write(page, "会議室ごとに制約を付ける");
   await expect(page.getByText(/保存領域を使えません/)).toBeVisible();
   expect(await exportedText(page)).toContain("会議室ごとに制約を付ける");
+});
+
+test("キーボードで次の入力欄に移り、クリアを一度だけ取り消せる", async ({ page }) => {
+  await page.goto(exercise);
+  await write(page, "予約と会議室を分ける");
+  await page.getByRole("button", { name: "次は技術選定" }).press("Enter");
+  const tech = page.locator("#answer-tech");
+  await expect(tech).toBeFocused();
+  await tech.fill("PostgreSQL");
+  const clear = page.getByRole("button", { name: "クリア", exact: true });
+  page.once("dialog", (dialog) => dialog.accept());
+  await clear.click();
+  await expect(tech).toHaveValue("");
+  const undo = page.getByRole("button", { name: "元に戻す" });
+  await undo.press("Enter");
+  await expect(tech).toHaveValue("PostgreSQL");
+  await expect(undo).toBeHidden();
+  await expect(tech).toBeFocused();
+  await page.reload();
+  await expect(tech).toHaveValue("PostgreSQL");
+  expect(await exportedText(page)).toContain("予約と会議室を分ける");
+  page.once("dialog", (dialog) => dialog.accept());
+  await clear.click();
+  await tech.fill("書き直す");
+  await expect(undo).toBeHidden();
 });

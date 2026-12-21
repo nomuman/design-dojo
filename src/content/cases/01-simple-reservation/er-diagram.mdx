@@ -19,6 +19,8 @@ sources:
 
 ```mermaid
 erDiagram
+    accTitle: 予約を入れた人と会議室
+    accDescr: 一人で複数の予約ができます。一件の予約が使う会議室は一つです。
     USER ||--o{ RESERVATION : makes
     FACILITY ||--o{ RESERVATION : booked_by
 

@@ -19,6 +19,8 @@ sources:
 
 ```mermaid
 erDiagram
+    accTitle: 記事の版と画像、タグ、コメント
+    accDescr: 画像とタグは記事の版ごとに管理し、コメントは記事に紐づけます。
     ACCOUNT ||--o{ ARTICLE : writes
     ARTICLE ||--|{ ARTICLE_REVISION : has
     ARTICLE_REVISION ||--o{ REVISION_TAG : carries

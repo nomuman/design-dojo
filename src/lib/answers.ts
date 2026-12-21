@@ -86,7 +86,7 @@ export function warningFor(draft: Draft) {
     case "ready":
       return;
     case "conflict":
-      return "別のタブで回答が変わりました。上書きを止めています。今の回答を書き出してからページを開き直してください。";
+      return "別のタブで回答が変わりました。自動保存を止めています。今の案も残すには、読み込む前に書き出してください。";
     case "damaged":
       return "保存した内容をすべて読み取れませんでした。上書きを止めています。読めた分を書き出してから、必要ならこの演習の回答をクリアしてください。";
     case "unavailable":

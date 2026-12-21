@@ -16,6 +16,8 @@ sources:
 
 ```mermaid
 erDiagram
+    accTitle: 会議室と予約者と予約の関係
+    accDescr: 一件の予約が一人の予約者と一つの会議室を結びます。
     USER ||--o{ RESERVATION : makes
     FACILITY ||--o{ RESERVATION : booked_by
 

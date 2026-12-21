@@ -17,6 +17,8 @@ sources:
 
 ```mermaid
 erDiagram
+    accTitle: 記事の改訂と承認の記録
+    accDescr: 一つの記事に複数の版があり、どの版を誰が承認したかを記録します。
     ACCOUNT ||--o{ ARTICLE : writes
     ARTICLE ||--|{ ARTICLE_REVISION : includes
     ACCOUNT ||--o{ REVIEW_EVENT : approves

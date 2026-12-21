@@ -19,6 +19,8 @@ sources:
 
 ```mermaid
 erDiagram
+    accTitle: タスクの通知予定と送信記録
+    accDescr: 一つのタスクに複数の通知予定を作れます。各予定に対する送信記録は最大一件です。
     ACCOUNT ||--o{ TASK : owns
     ACCOUNT ||--o{ TASK_SHARE : receives
     TASK ||--o{ TASK_SHARE : permits

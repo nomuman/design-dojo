@@ -21,6 +21,7 @@ import {
   storageKey,
   storeDraft,
   warningFor,
+  type Answers,
   type Draft,
   type SectionID,
 } from "@/lib/answers";
@@ -44,6 +45,7 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
   const [current, select] = useState<SectionID>("folder");
   const [compare, setCompare] = useState(false);
   const [message, setMessage] = useState("");
+  const [cleared, setCleared] = useState<Answers | null>(null);
   const info = topic(slug, title);
 
   useEffect(() => {
@@ -61,6 +63,8 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
     }, 0);
     const check = (event: StorageEvent) => {
       if (event.key !== null && event.key !== storageKey(slug)) return;
+      setMessage("");
+      setCleared(null);
       setDraft((value) =>
         value?.status === "ready" && value.revision !== event.newValue
           ? { ...value, status: "conflict" }
@@ -118,6 +122,7 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
   function change(id: SectionID, text: string) {
     if (!draft) return;
     setMessage("");
+    setCleared(null);
     setDraft(storeDraft(storage(), draft, { ...draft.answers, [id]: text }));
   }
 
@@ -128,13 +133,42 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
     window.history.replaceState(window.history.state, "", url);
   }
 
+  function focusAnswer(id: SectionID) {
+    requestAnimationFrame(() => document.getElementById("answer-" + id)?.focus());
+  }
+
   function reset() {
     if (!draft || !window.confirm("この演習の入力と保存した回答を消しますか？")) return;
     const next = eraseDraft(storage(), draft);
+    if (next.status === "ready" && draft.status === "ready" && completedSections(draft.answers)) {
+      setCleared(draft.answers);
+    }
     setDraft(next);
     setMessage(
       next.status === "ready" ? "この演習の回答を消しました。" : "削除できませんでした。入力は残っています。",
     );
+  }
+
+  function restoreCleared() {
+    if (!draft || !cleared || draft.revision !== null || draft.status !== "ready") return;
+    const next = storeDraft(storage(), draft, cleared);
+    setDraft(next);
+    setCleared(null);
+    setMessage(next.status === "ready" ? "回答を元に戻しました。" : "");
+    focusAnswer(current);
+  }
+
+  function loadSaved() {
+    if (!window.confirm("今の入力を破棄して、保存済みの回答を読み込みますか？")) return;
+    const next = loadDraft(storage(), slug);
+    if (next.status !== "ready") {
+      setMessage("保存済みの回答を読めません。入力は残っています。");
+      return;
+    }
+    setDraft(next);
+    setCleared(null);
+    setMessage(next.revision === null ? "別のタブで回答が削除されました。" : "保存済みの回答を読み込みました。");
+    focusAnswer(current);
   }
 
   const answers = draft?.answers ?? {};
@@ -163,6 +197,11 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
       <div className="save-bar">
         <span role="status">{state}</span>
         <div>
+          {cleared && draft?.status === "ready" && (
+            <button type="button" className="text-button" onClick={restoreCleared}>
+              元に戻す
+            </button>
+          )}
           {draft?.status === "unavailable" && (
             <button
               className="text-button"
@@ -186,7 +225,7 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
           </button>
           <button
             className="text-button danger"
-            disabled={!draft || draft.status === "conflict"}
+            disabled={!draft || draft.status === "conflict" || (draft.status === "ready" && draft.revision === null)}
             type="button"
             onClick={reset}
           >
@@ -195,9 +234,14 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
         </div>
       </div>
       {warning && (
-        <p role="alert" className="notice">
-          {warning}
-        </p>
+        <div className="notice">
+          <p role="alert">{warning}</p>
+          {draft?.status === "conflict" && (
+            <button type="button" className="text-button" onClick={loadSaved}>
+              保存済みの回答を読み込む
+            </button>
+          )}
+        </div>
       )}
       <Tabs value={current} onValueChange={(value) => choose(value as SectionID)}>
         <TabsList aria-label="記入する項目" className="practice-tabs">
@@ -250,7 +294,8 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
                         className="text-button"
                         onClick={() => {
                           choose(next.id);
-                          requestAnimationFrame(() => document.getElementById("write")?.scrollIntoView());
+                          document.getElementById("write")?.scrollIntoView();
+                          focusAnswer(next.id);
                         }}
                       >
                         次は{next.short}
