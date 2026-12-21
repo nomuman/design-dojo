@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getSolutionContent, getAllExercises } from "@/lib/content";
 import { topic } from "@/lib/topics";
-import { SolutionReader } from "@/components/SolutionReader";
+import { StudyReader } from "@/components/StudyReader";
 
 export function generateStaticParams() {
   const exercises = getAllExercises();
@@ -26,5 +26,5 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
 
   if (!data) notFound();
   const info = topic(slug, data.meta.title);
-  return <SolutionReader key={slug} slug={slug} name={info.name} examples={data.sections} />;
+  return <StudyReader key={slug} slug={slug} name={info.name} mode="solution" chapters={data.sections} />;
 }

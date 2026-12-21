@@ -1,0 +1,22 @@
+{
+  "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html": "OWASPの認可ガイド",
+  "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html": "OWASPのCSRF対策",
+  "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html": "OWASPのファイルアップロード対策",
+  "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie": "Set-Cookieヘッダーと属性（MDN）",
+  "https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html": "Amazon S3の署名付きURL",
+  "https://nextjs.org/docs/app/getting-started/route-handlers": "Next.jsのRoute Handlers",
+  "https://www.postgresql.org/docs/current/btree-gist.html": "PostgreSQLのbtree_gist拡張",
+  "https://www.postgresql.org/docs/current/ddl-constraints.html": "PostgreSQLのテーブル制約",
+  "https://www.postgresql.org/docs/current/errcodes-appendix.html": "PostgreSQLのエラーコード",
+  "https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS": "PostgreSQLの行ロック",
+  "https://www.postgresql.org/docs/current/indexes-partial.html": "PostgreSQLの部分インデックス",
+  "https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT": "PostgreSQLの範囲と排他制約",
+  "https://www.postgresql.org/docs/current/sql-insert.html": "PostgreSQLのINSERTとON CONFLICT",
+  "https://www.postgresql.org/docs/current/sql-select.html": "PostgreSQLのSELECT",
+  "https://www.postgresql.org/docs/current/transaction-iso.html": "PostgreSQLのトランザクション分離レベル",
+  "https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/unsupported-database-features": "Prisma Migrateで直接記述するSQL",
+  "https://www.rfc-editor.org/rfc/rfc6585.html#section-4": "HTTP 429と再試行までの時間（RFC 6585）",
+  "https://www.rfc-editor.org/rfc/rfc7519.html": "JWTの仕様（RFC 7519）",
+  "https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes": "HTTPステータスコード（RFC 9110）",
+  "https://zod.dev/basics": "Zodの入力検証"
+}

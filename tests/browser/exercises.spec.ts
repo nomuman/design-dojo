@@ -298,3 +298,40 @@ test("記入した回答だけを書き出せて、設計例から記入箇所�
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("同じ部屋で時間帯が重なる場合は拒否する");
 });
+
+test("教材の参考資料は必要なときに開け、本文のリンクと重複しない", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto(exercise);
+  const topic = page.getByRole("link", { name: "PostgreSQLの範囲と排他制約" });
+  const sources = page.getByText("参考資料", { exact: true });
+  await expect(topic).toBeHidden();
+  await sources.press("Enter");
+  await expect(topic).toHaveAttribute("href", /rangetypes\.html#RANGETYPES-CONSTRAINT$/);
+  await expect(topic).toHaveAttribute("rel", "noreferrer");
+  await checkLayout(page);
+  await sources.press("Space");
+  await expect(topic).toBeHidden();
+
+  await page.goto(exercise + "/solution#read-db");
+  const active = page.getByRole("tabpanel");
+  await expect(active.getByText("参考資料", { exact: true })).toBeVisible();
+  await active.getByText("参考資料", { exact: true }).click();
+  await expect(active.locator('a[href*="rangetypes.html"]')).toHaveCount(1);
+  await expect(active.locator('a[href*="btree-gist.html"]')).toBeVisible();
+});
+
+test("解説のタブを再読み込みしても、同じ項目の回答欄に進める", async ({ page }) => {
+  await page.goto("/cases/01-simple-reservation");
+  const tab = page.getByRole("tab", { name: "DB設計・ER図" });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await page.reload();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  const answer = page.getByRole("link", { name: "DB設計を書く" });
+  await answer.click();
+  await expect(page.locator("#answer-db")).toBeFocused();
+  await page.goBack();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "要件" }).click();
+  await expect(page.getByRole("link", { name: "この題材で設計を書く" })).toHaveAttribute("href", exercise);
+});

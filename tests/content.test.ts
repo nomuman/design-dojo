@@ -51,6 +51,7 @@ sources: []
   await writeFile(path, valid);
   assert.equal(verify(path).code, 0);
   for (const invalid of [
+    valid.replace("verified: false", "verified: true").replace("null", '"2026-02-01"'),
     valid.replace("beginner", "unlisted"),
     valid.replace("order: 1", "order: 0"),
     valid.replace('title: "API"', 'title: ""'),

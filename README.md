@@ -29,6 +29,14 @@
 - **複数タブ**　別のタブでの変更を検出すると上書きを止めます。今の案を残すには、書き出してから「保存済みの回答を読み込む」を押します。
 - **クリア**　確認後に、その演習の回答だけを消します。通常の保存済み回答は、同じ画面で書き直す前に「元に戻す」で取り消せます。別のタブで変更したりページを閉じたりすると取り消せません。
 
+## 教材の出典
+
+解説で「DB設計・ER図」を開くと、その章のURLを共有できます。「DB設計を書く」から同じ項目の回答欄に移れます。
+
+問題、解説、設計例の末尾にある「参考資料」を開くと、その章で使った資料を読めます。本文から直接開ける資料は一覧から省いています。
+
+教材を追加するときは、出典のURLを各MDXの `sources` に、一覧に出す名前を[資料名の対応表](scripts/source-titles.json)に記載します。確認済みにする前に、題材ごとの[確認例](.opencode/skills/content-review/SKILL.md)も参照してください。
+
 ## ローカルで起動する
 
 Node.js 22.19以上とpnpm 10を使います。
@@ -70,7 +78,7 @@ pnpm run test:browser
 
 - [時刻のシミュレーション](src/components/ReservationTrial.tsx)と[重複判定](src/lib/schedule.ts)
 - [演習の入力欄](src/components/ExerciseEditor.tsx)と[回答の保存・復元](src/lib/answers.ts)
-- [回答と設計例の比較](src/components/DiffViewer.tsx)と[設計例のタブ](src/components/SolutionReader.tsx)
+- [回答と設計例の比較](src/components/DiffViewer.tsx)と[解説と設計例のタブ](src/components/StudyReader.tsx)
 - [教材の本文](src/content)と[ページ移動中の表示](src/components/PageLink.tsx)
 - [Cloudflareの設定](wrangler.jsonc)と[OpenNextの設定](open-next.config.ts)
 

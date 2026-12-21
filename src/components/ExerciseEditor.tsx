@@ -43,6 +43,7 @@ function download(title: string, draft: Draft) {
 export function ExerciseEditor({ slug, title, examples }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [current, select] = useState<SectionID>("folder");
+  const [focusTarget, focusAnswer] = useState<SectionID | null>(null);
   const [compare, setCompare] = useState(false);
   const [message, setMessage] = useState("");
   const [cleared, setCleared] = useState<Answers | null>(null);
@@ -125,18 +126,23 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
   }
 
   function choose(id: SectionID) {
+    focusAnswer(null);
     select(id);
     const url = new URL(window.location.href);
     url.hash = "write-" + id;
     window.history.replaceState(window.history.state, "", url);
   }
 
-  function focusAnswer(id: SectionID) {
-    requestAnimationFrame(() => {
+  const ready = draft !== null;
+  useEffect(() => {
+    if (!ready || current !== focusTarget) return;
+    const frame = requestAnimationFrame(() => {
       document.getElementById("write")?.scrollIntoView({ block: "start" });
-      document.getElementById("answer-" + id)?.focus();
+      document.getElementById("answer-" + current)?.focus();
+      focusAnswer(null);
     });
-  }
+    return () => cancelAnimationFrame(frame);
+  }, [current, focusTarget, ready]);
 
   function reset() {
     if (!draft || !window.confirm("この演習の入力と保存した回答を消しますか？")) return;

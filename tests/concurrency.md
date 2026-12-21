@@ -38,6 +38,8 @@ VALUES ('00000000-0000-4000-8000-000000000001',
 
 BはAの確定か取り消しを待ちます。Aで `COMMIT;` を実行すると、Bは排他制約により失敗します。Bで `\echo :SQLSTATE` を実行し `23P01` を確認します。`SELECT count(*) FROM reservation;` の結果は1件です。
 
+施設IDと開始時刻の組を一意にするだけでは、この例の10時と10時半は両方とも通ります。事前に空き時間を検索しても、Aが確定する前はBの通常の検索結果にAの予約は現れません。[時間帯の排他制約](https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT)は、同じ部屋で重なる範囲を書き込む段階で競合を検出します。
+
 ### 追加の条件
 
 各行で別の施設IDを使い、同じ初期状態から始めます。

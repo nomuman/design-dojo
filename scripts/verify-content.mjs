@@ -58,6 +58,7 @@ async function inspect(path) {
     }
   }
   const sources = check.sources(data.sources) ? data.sources : [];
+  if (data.verified && !sources.length) errors.push(name + " に確認に使った資料がありません。");
   for (const url of sources) urls.add(url);
   for (const [, url] of content.matchAll(/\]\((https:\/\/[^\s)]+)\)/g)) {
     if (!sources.includes(url)) errors.push(name + " の参考リンクを sources に追加してください。");
