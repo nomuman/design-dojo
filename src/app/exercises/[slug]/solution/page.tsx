@@ -1,16 +1,9 @@
 import { pageMetadata } from "@/lib/metadata";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import { getSolutionContent, getAllExercises } from "@/lib/content";
-import {
-  Root as Tabs,
-  Content as TabsContent,
-  List as TabsList,
-  Trigger as TabsTrigger,
-} from "@radix-ui/react-tabs";
-import { topic, readingTitles } from "@/lib/topics";
-import { DiffViewer } from "@/components/DiffViewer";
+import { topic } from "@/lib/topics";
+import { SolutionReader } from "@/components/SolutionReader";
 
 export function generateStaticParams() {
   const exercises = getAllExercises();
@@ -33,29 +26,5 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
 
   if (!data) notFound();
   const info = topic(slug, data.meta.title);
-  return (
-    <article className="study">
-      <header className="lesson-heading">
-        <Link className="parent" href={"/exercises/" + slug}>
-          演習に戻る
-        </Link>
-        <h1>{info.name}の設計例</h1>
-        <p>自分の案と照らし合わせ、判断が違う箇所とその理由を確かめます。</p>
-      </header>
-      <Tabs defaultValue={data.sections[0]?.id}>
-        <TabsList className="practice-tabs" aria-label="読む項目">
-          {data.sections.map((part) => (
-            <TabsTrigger key={part.id} value={part.id}>
-              {readingTitles[part.id] ?? part.title}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        {data.sections.map((section) => (
-          <TabsContent key={section.id} value={section.id}>
-            <DiffViewer slug={slug} section={section} />
-          </TabsContent>
-        ))}
-      </Tabs>
-    </article>
-  );
+  return <SolutionReader key={slug} slug={slug} name={info.name} examples={data.sections} />;
 }

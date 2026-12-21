@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import Link from "next/link";
+import { PageLink } from "@/components/PageLink";
 import { usePathname } from "next/navigation";
 
 const routes = [
@@ -14,13 +14,13 @@ export function SiteHeader() {
   return (
     <header className="site-head">
       <div className="shell head-row">
-        <Link className="site-name" href="/">
+        <PageLink className="site-name" href="/">
           <Image src="/icon.png" width={34} height={34} alt="" unoptimized />
           設計道場
-        </Link>
+        </PageLink>
         <nav aria-label="主なページ">
           {routes.map(([url, name]) => (
-            <Link
+            <PageLink
               key={url}
               href={url}
               aria-current={
@@ -28,7 +28,7 @@ export function SiteHeader() {
               }
             >
               {name}
-            </Link>
+            </PageLink>
           ))}
         </nav>
       </div>

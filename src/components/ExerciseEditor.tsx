@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { PageLink } from "@/components/PageLink";
 import { ArrowRight, Check, Columns2, Download } from "lucide-react";
 import {
   Root as Tabs,
@@ -150,6 +150,7 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
   const index = sections.findIndex((part) => part.id === current);
   const next = sections[index + 1];
   const canCompare = examples.length > 0;
+  const solution = "/exercises/" + slug + "/solution#read-" + current;
 
   return (
     <section id="write" aria-labelledby="write-title" className="editor">
@@ -256,7 +257,7 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
                         <ArrowRight size={16} aria-hidden />
                       </button>
                     ) : !warning && canCompare ? (
-                      <Link href={"/exercises/" + slug + "/solution"}>全体を見直す</Link>
+                      <PageLink href={solution}>全体を見直す</PageLink>
                     ) : null}
                   </div>
                 </div>
@@ -279,10 +280,10 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
         })}
       </Tabs>
       {!warning && canCompare && (
-        <Link className="text-link" href={"/exercises/" + slug + "/solution"}>
+        <PageLink className="text-link" href={solution}>
           設計例をまとめて読む
           <ArrowRight size={17} aria-hidden />
-        </Link>
+        </PageLink>
       )}
     </section>
   );

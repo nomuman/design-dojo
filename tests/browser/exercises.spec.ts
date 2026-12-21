@@ -61,6 +61,49 @@ test("予約の終了時刻と次の開始時刻が等しければ重ならな�
   await expect(page.getByText(/別の部屋なので/)).toBeVisible();
 });
 
+test("選んでいない教材を読み込まず、キーボードで予約の演習を開く", async ({
+  page,
+}) => {
+  const requested = new Set<string>();
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (/^\/(cases|exercises)(\/|$)/.test(pathname)) requested.add(pathname);
+  });
+  await page.goto("/");
+  const start = page.getByRole("slider", { name: "予約したい時間" });
+  await start.press("ArrowRight");
+  await expect(page.getByText(/15分重なります/)).toBeVisible();
+  const link = page.getByRole("link", { name: "会議室の予約の演習" });
+  await link.scrollIntoViewIfNeeded();
+  await link.press("Enter");
+  await expect(page.locator("#answer-folder")).toBeEnabled();
+  await expect(page).toHaveURL(exercise);
+  expect([...requested]).toEqual([exercise]);
+});
+
+test("ページの読み込みを待つ間だけ案内を出す", async ({ page }) => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === exercise,
+    async (route) => {
+      await promise;
+      await route.continue();
+    },
+  );
+
+  await page.goto("/");
+  const notice = page.getByRole("status").filter({ hasText: "ページを開いています" });
+  await expect(notice).toBeHidden();
+  try {
+    await page.getByRole("link", { name: "予約の仕組みを設計する" }).click();
+    await expect(notice).toBeVisible();
+  } finally {
+    resolve();
+  }
+  await expect(page.locator("#answer-folder")).toBeEnabled();
+  await expect(notice).toBeHidden();
+});
+
 test("回答を再読み込みし、キーボードで設計例と図の定義を開く", async ({
   page,
 }) => {
@@ -77,7 +120,12 @@ test("回答を再読み込みし、キーボードで設計例と図の定義�
   await page.getByText("図の定義をテキストで読む").press("Enter");
   await expect(page.locator("details pre")).toContainText("RESERVATION");
   await page.getByRole("link", { name: "設計例をまとめて読む" }).click();
-  await page.getByRole("tab", { name: /DB設計/ }).click();
+  const tabs = page.getByRole("tablist", { name: "読む項目" });
+  const db = tabs.getByRole("tab", { name: /DB設計/ });
+  await expect(db).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(exercise + "/solution#read-db");
+  await page.reload();
+  await expect(db).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".mermaid svg")).toBeVisible();
   await expect(page.locator(".my-draft pre")).toHaveText(
     "キャンセルした予約を除く",
@@ -85,6 +133,26 @@ test("回答を再読み込みし、キーボードで設計例と図の定義�
   await checkLayout(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await checkLayout(page);
+  await tabs.getByRole("tab", { name: "API設計" }).click();
+  await page.getByRole("link", { name: "演習に戻る" }).click();
+  await expect(page.locator("#answer-api")).toBeEnabled();
+});
+
+test("構成と技術が同じ設計例でも記入していた技術選定に戻る", async ({ page }) => {
+  await page.goto(exercise + "#write-tech");
+  await page.locator("#answer-tech").fill("期間の排他制約を使う");
+  await expect(page.getByText("保存済み")).toBeVisible();
+  await page.getByRole("link", { name: "設計例をまとめて読む" }).click();
+  await expect(page.getByRole("tab", { name: "構成と技術" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("link", { name: "演習に戻る" })).toHaveAttribute(
+    "href",
+    exercise + "#write-tech",
+  );
+  await page.getByRole("link", { name: "演習に戻る" }).press("Enter");
+  await expect(page.locator("#answer-tech")).toHaveValue("期間の排他制約を使う");
 });
 
 test("別のタブで保存された回答を上書きせず、入力途中の案を書き出せる", async ({

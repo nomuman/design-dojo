@@ -16,6 +16,8 @@
 
 「構成」「技術選定」「API設計」「DB設計」に分けて自分の案を書きます。「設計例と並べる」を選ぶと、今の項目に対応する例と比較できます。進捗には、入力した項目の数を表示します。
 
+たとえば「DB設計」を書いてから「設計例をまとめて読む」を開くと、回答とER図が並びます。「演習に戻る」で同じ入力欄に戻れます。
+
 ![左の回答欄と右のテーブル設計を並べたDB設計の練習画面](docs/compare.png)
 
 ## 回答の保存と書き出し
@@ -62,13 +64,14 @@ pnpm run build:web
 pnpm run test:browser
 ```
 
-[操作テスト](tests/browser/exercises.spec.ts)では、キーボードでの予約時刻の変更、回答の復元、図のテキスト表示、別タブとの競合、保存できないときの書き出しを確認します。画面の横幅と一部のアクセシビリティ項目も検査します。`pnpm start` で同じビルドを [localhost:3000](http://127.0.0.1:3000) に起動できます。
+[操作テスト](tests/browser/exercises.spec.ts)では、キーボードでの予約時刻の変更、回答の復元、図のテキスト表示、別タブとの競合、保存できないときの書き出しを確認します。選ばなかった教材を読み込まないこと、読み込み中の案内、設計例と回答欄の行き来も検査します。画面の横幅と一部のアクセシビリティ項目も検査します。`pnpm start` で同じビルドを [localhost:3000](http://127.0.0.1:3000) に起動できます。
 
 ## 実装を読む
 
 - [時刻のシミュレーション](src/components/ReservationTrial.tsx)と[重複判定](src/lib/schedule.ts)
 - [演習の入力欄](src/components/ExerciseEditor.tsx)と[回答の保存・復元](src/lib/answers.ts)
-- [回答と設計例の比較](src/components/DiffViewer.tsx)と[教材の本文](src/content)
+- [回答と設計例の比較](src/components/DiffViewer.tsx)と[設計例のタブ](src/components/SolutionReader.tsx)
+- [教材の本文](src/content)と[ページ移動中の表示](src/components/PageLink.tsx)
 - [Cloudflareの設定](wrangler.jsonc)と[OpenNextの設定](open-next.config.ts)
 
 見出しには [Gen Interface JP](https://github.com/yamatoiizuka/gen-interface-jp)（[SIL Open Font License 1.1](public/Gen-Interface-JP-OFL.txt)）を使用しています。本文は端末のフォントで表示します。

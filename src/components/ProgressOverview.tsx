@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { PageLink } from "@/components/PageLink";
 import { ArrowRight, BookOpen, PenLine } from "lucide-react";
 import { completedSections, loadDraft, nextLesson, sections, storage, type Draft } from "@/lib/answers";
 import { topic } from "@/lib/topics";
@@ -44,7 +44,7 @@ export function ProgressOverview({
       )}
       {started && next && exercise && mode !== "cases" && (
         <div className="resume">
-          <Link
+          <PageLink
             className="action"
             href={"/exercises/" + next.slug + (next.review ? "/solution" : "#write-" + next.section)}
           >
@@ -55,7 +55,7 @@ export function ProgressOverview({
                 ? "の続きへ"
                 : "を始める"}
             <ArrowRight aria-hidden size={18} />
-          </Link>
+          </PageLink>
         </div>
       )}
       <ol className="lesson-list">
@@ -73,7 +73,7 @@ export function ProgressOverview({
               </span>
               <div className="lesson-copy">
                 <Heading>
-                  <Link href={mode === "cases" ? "/cases/" + slug : open}>{info.name}</Link>
+                  <PageLink href={mode === "cases" ? "/cases/" + slug : open}>{info.name}</PageLink>
                 </Heading>
                 <p>{info.decision}</p>
                 {mode !== "cases" && (
@@ -92,14 +92,14 @@ export function ProgressOverview({
                 )}
               </div>
               <div className="lesson-actions">
-                <Link href={"/cases/" + slug} aria-label={info.name + "の設計を読む"}>
+                <PageLink href={"/cases/" + slug} aria-label={info.name + "の設計を読む"}>
                   <BookOpen size={17} aria-hidden />
                   設計を読む
-                </Link>
-                <Link href={open} aria-label={info.name + "の演習"}>
+                </PageLink>
+                <PageLink href={open} aria-label={info.name + "の演習"}>
                   <PenLine size={16} aria-hidden />
                   {count && unfilled ? "続きから" : "演習を開く"}
-                </Link>
+                </PageLink>
               </div>
             </li>
           );

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PageLink } from "@/components/PageLink";
 import { ArrowRight } from "lucide-react";
 import { ProgressOverview } from "@/components/ProgressOverview";
 import { ReservationTrial } from "@/components/ReservationTrial";
@@ -22,10 +22,10 @@ export default function Home() {
           <p>開始時刻や部屋を変えて試せます。</p>
         </div>
         <ReservationTrial />
-        <Link className="action trial-action" href="/exercises/01-simple-reservation">
+        <PageLink className="action trial-action" href="/exercises/01-simple-reservation">
           予約の仕組みを設計する
           <ArrowRight size={19} aria-hidden />
-        </Link>
+        </PageLink>
       </section>
       <section className="course" aria-labelledby="topics">
         <h2 id="topics">設計の練習問題</h2>

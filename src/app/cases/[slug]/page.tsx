@@ -2,7 +2,7 @@ import { pageMetadata } from "@/lib/metadata";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCaseContent, getAllCases } from "@/lib/content";
-import Link from "next/link";
+import { PageLink } from "@/components/PageLink";
 import { MermaidInit } from "@/components/MermaidInit";
 import { ArrowRight } from "lucide-react";
 import {
@@ -37,9 +37,9 @@ export default async function CasePage({ params }: { params: Promise<{ slug: str
   return (
     <article className="study">
       <header className="lesson-heading">
-        <Link className="parent" href={"/cases"}>
+        <PageLink className="parent" href={"/cases"}>
           設計を読む
-        </Link>
+        </PageLink>
         <h1>{info.name}</h1>
         <p>{info.decision}</p>
       </header>
@@ -59,10 +59,10 @@ export default async function CasePage({ params }: { params: Promise<{ slug: str
           </TabsContent>
         ))}
       </Tabs>
-      <Link className="action" href={"/exercises/" + slug}>
+      <PageLink className="action" href={"/exercises/" + slug}>
         この題材で設計を書く
         <ArrowRight size={17} aria-hidden />
-      </Link>
+      </PageLink>
     </article>
   );
 }

@@ -1,7 +1,7 @@
 import { pageMetadata } from "@/lib/metadata";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Link from "next/link";
+import { PageLink } from "@/components/PageLink";
 import { getSolutionContent, getExerciseContent, getAllExercises } from "@/lib/content";
 import { topic } from "@/lib/topics";
 import { ArrowRight } from "lucide-react";
@@ -32,9 +32,9 @@ export default async function ExercisePage({ params }: { params: Promise<{ slug:
   return (
     <article className="workbook">
       <header className="lesson-heading">
-        <Link className="parent" href="/exercises">
+        <PageLink className="parent" href="/exercises">
           演習一覧
-        </Link>
+        </PageLink>
         <h1>{info.name}</h1>
         <p>{info.decision}</p>
         <a className="text-link" href="#write">
