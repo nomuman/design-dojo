@@ -1,18 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleCheck, Clock3, RotateCcw } from "lucide-react";
+import { CircleCheck, Clock3, Minus, Plus, RotateCcw } from "lucide-react";
 import { checkBooking, formatTime } from "@/lib/schedule";
 
 const open = 540;
 const close = 780;
 const length = 60;
+const step = 15;
+const initial = 630;
+const existing = { start: 600, end: 660, room: "A", confirmed: true };
 const ticks = [540, 600, 660, 720, 780];
 const point = (minutes: number) => ((minutes - open) / (close - open)) * 100 + "%";
 
 export function ReservationTrial() {
   const [ready, setReady] = useState(false);
-  const [start, setStart] = useState(630);
+  const [start, setStart] = useState(initial);
   const [room, setRoom] = useState("A");
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => setReady(true));
@@ -20,7 +23,7 @@ export function ReservationTrial() {
   }, []);
 
   const end = start + length;
-  const existing = { start: 600, end: 660, room: "A", confirmed: true };
+  const overlapStart = Math.max(existing.start, start);
   const result = checkBooking(existing, { room, start, end });
   const conflict = result.state === "overlap";
   const label = formatTime(start) + " – " + formatTime(end);
@@ -33,7 +36,7 @@ export function ReservationTrial() {
           className="text-button"
           disabled={!ready}
           onClick={() => {
-            setStart(630);
+            setStart(initial);
             setRoom("A");
           }}
         >
@@ -51,16 +54,16 @@ export function ReservationTrial() {
         </div>
         <div className="track">
           <div className="placed" style={{ left: point(existing.start) }}>
-            予約済み
+            A 先約
           </div>
           <div className="request" data-conflict={conflict} style={{ left: point(start) }}>
-            {room === "A" ? "申込" : "Bの申込"}
+            {room} 申込
           </div>
           {conflict && (
             <div
               className="collision"
               style={{
-                left: point(Math.max(start, existing.start)),
+                left: point(overlapStart),
                 width: (result.minutes / (close - open)) * 100 + "%",
               }}
             />
@@ -71,17 +74,35 @@ export function ReservationTrial() {
         <label htmlFor="trial-start">予約したい時間</label>
         <output htmlFor="trial-start">{label}</output>
       </div>
-      <input
-        id="trial-start"
-        type="range"
-        disabled={!ready}
-        aria-valuetext={label}
-        value={start}
-        min={open}
-        max={close - length}
-        step={15}
-        onChange={(e) => setStart(Number(e.target.value))}
-      />
+      <div className="trial-control">
+        <button
+          type="button"
+          aria-label="15分早める"
+          disabled={!ready || start <= open}
+          onClick={() => setStart(start - step)}
+        >
+          <Minus size={18} aria-hidden />
+        </button>
+        <input
+          id="trial-start"
+          type="range"
+          disabled={!ready}
+          aria-valuetext={label}
+          value={start}
+          min={open}
+          max={close - length}
+          step={step}
+          onChange={(e) => setStart(Number(e.target.value))}
+        />
+        <button
+          type="button"
+          aria-label="15分遅らせる"
+          disabled={!ready || end >= close}
+          onClick={() => setStart(start + step)}
+        >
+          <Plus size={18} aria-hidden />
+        </button>
+      </div>
       <div className="trial-room" role="group" aria-label="申し込む部屋">
         {["A", "B"].map((id) => (
           <button
@@ -99,11 +120,11 @@ export function ReservationTrial() {
       <p className="decision" data-conflict={conflict} role="status" aria-atomic="true">
         {conflict ? <Clock3 size={20} aria-hidden /> : <CircleCheck size={20} aria-hidden />}
         {conflict
-          ? "予約済みの時間と" + result.minutes + "分重なります。"
+          ? `${formatTime(overlapStart)}〜${formatTime(overlapStart + result.minutes)}、${result.minutes}分重なります。`
           : room === "B"
             ? "別の部屋なので予約できます。"
-            : end === 600 || start === 660
-              ? "ちょうど入れ替わるので予約できます。"
+            : end === existing.start || start === existing.end
+              ? "入れ替わる時刻なので予約できます。"
               : "空き時間なので予約できます。"}
       </p>
     </section>

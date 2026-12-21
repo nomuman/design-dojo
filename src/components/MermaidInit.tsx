@@ -37,7 +37,19 @@ export function MermaidInit({ html }: { html: string }) {
         const details = document.createElement("details");
         const summary = document.createElement("summary");
         summary.textContent = "図の定義をテキストで読む";
-        pre.replaceWith(graph, details);
+        const diagram = document.createElement("div");
+        diagram.className = "diagram";
+        const zoom = document.createElement("button");
+        zoom.type = "button";
+        zoom.className = "text-button";
+        zoom.textContent = "図を拡大";
+        zoom.addEventListener("click", () => {
+          const large = graph.classList.toggle("enlarged");
+          zoom.textContent = large ? "図全体を表示" : "図を拡大";
+          graph.scrollLeft = 0;
+        });
+        diagram.append(zoom, graph);
+        pre.replaceWith(diagram, details);
         details.append(summary, pre);
         observer.observe(graph);
       }

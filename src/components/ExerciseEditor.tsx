@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PageLink } from "@/components/PageLink";
-import { ArrowRight, Check, Columns2, Download } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Columns2, Download } from "lucide-react";
 import {
   Root as Tabs,
   Content as TabsContent,
@@ -53,9 +53,7 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
       const section = sections.find((part) => window.location.hash === "#write-" + part.id);
       if (!section) return;
       select(section.id);
-      window.requestAnimationFrame(() =>
-        document.getElementById("write")?.scrollIntoView({ block: "start" }),
-      );
+      focusAnswer(section.id);
     }
     const init = window.setTimeout(() => {
       setDraft(loadDraft(storage(), slug));
@@ -134,7 +132,10 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
   }
 
   function focusAnswer(id: SectionID) {
-    requestAnimationFrame(() => document.getElementById("answer-" + id)?.focus());
+    requestAnimationFrame(() => {
+      document.getElementById("write")?.scrollIntoView({ block: "start" });
+      document.getElementById("answer-" + id)?.focus();
+    });
   }
 
   function reset() {
@@ -167,11 +168,14 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
     }
     setDraft(next);
     setCleared(null);
-    setMessage(next.revision === null ? "別のタブで回答が削除されました。" : "保存済みの回答を読み込みました。");
+    setMessage(
+      next.revision === null ? "別のタブで回答が削除されました。" : "保存済みの回答を読み込みました。",
+    );
     focusAnswer(current);
   }
 
   const answers = draft?.answers ?? {};
+  const written = completedSections(answers);
   const state =
     message ||
     (draft?.status === "ready"
@@ -190,9 +194,11 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
     <section id="write" aria-labelledby="write-title" className="editor">
       <div className="editor-bar">
         <h2 id="write-title">自分の設計を書く</h2>
-        <span className="count">
-          {completedSections(answers)} / {sections.length} 項目を記入
-        </span>
+        {written > 0 && (
+          <span className="count">
+            {written} / {sections.length} 項目を記入
+          </span>
+        )}
       </div>
       <div className="save-bar">
         <span role="status">{state}</span>
@@ -214,23 +220,22 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
               保存を再試行
             </button>
           )}
-          <button
-            className="text-button"
-            disabled={!draft}
-            type="button"
-            onClick={() => draft && download(info.name, draft)}
-          >
-            <Download size={16} aria-hidden />
-            書き出す
-          </button>
-          <button
-            className="text-button danger"
-            disabled={!draft || draft.status === "conflict" || (draft.status === "ready" && draft.revision === null)}
-            type="button"
-            onClick={reset}
-          >
-            クリア
-          </button>
+          {draft && written > 0 && (
+            <button className="text-button" type="button" onClick={() => download(info.name, draft)}>
+              <Download size={16} aria-hidden />
+              書き出す
+            </button>
+          )}
+          {draft && (draft.revision !== null || written > 0 || draft.status === "conflict") && (
+            <button
+              className="text-button danger"
+              disabled={draft.status === "conflict"}
+              type="button"
+              onClick={reset}
+            >
+              クリア
+            </button>
+          )}
         </div>
       </div>
       {warning && (
@@ -283,7 +288,6 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
                     aria-describedby={"hint-" + part.id}
                     spellCheck={false}
                     disabled={!draft}
-                    placeholder="採用する案と、その理由をここに書きます。"
                     value={answers[part.id] ?? ""}
                     onChange={(event) => change(part.id, event.target.value)}
                   />
@@ -294,29 +298,25 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
                         className="text-button"
                         onClick={() => {
                           choose(next.id);
-                          document.getElementById("write")?.scrollIntoView();
                           focusAnswer(next.id);
                         }}
                       >
                         次は{next.short}
                         <ArrowRight size={16} aria-hidden />
                       </button>
-                    ) : !warning && canCompare ? (
-                      <PageLink href={solution}>全体を見直す</PageLink>
                     ) : null}
                   </div>
                 </div>
                 {compare && sample && (
                   <div className="example">
                     <h3>設計例</h3>
-                    <div
-                      className="prose resource"
-                      role="region"
-                      aria-label={part.label + "の設計例"}
-                      tabIndex={0}
-                    >
+                    <div className="prose resource" role="region" aria-label={part.label + "の設計例"}>
                       <MermaidInit html={sample.content} />
                     </div>
+                    <button className="text-button" type="button" onClick={() => focusAnswer(part.id)}>
+                      <ArrowUp size={16} aria-hidden />
+                      自分の回答に戻る
+                    </button>
                   </div>
                 )}
               </div>

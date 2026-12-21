@@ -358,6 +358,7 @@ textarea:focus-visible,
   min-height: 78px;
 }
 .site-name {
+  min-height: 44px;
   font-family: var(--font-gen-interface-jp-display);
   font-size: 1.42rem;
   font-weight: 800;
@@ -371,6 +372,8 @@ textarea:focus-visible,
   gap: clamp(1.5rem, 4vw, 3.55rem);
 }
 .head-row nav a {
+  min-width: 44px;
+  justify-content: center;
   font-weight: 600;
   min-height: 48px;
   font-size: 0.97rem;
@@ -433,9 +436,6 @@ h1 {
 }
 .intro-text > p {
   max-width: 26em;
-}
-.intro-text > p + p {
-  margin-top: 0.4rem;
 }
 .time,
 .ticks span {
@@ -575,7 +575,31 @@ h1 {
   letter-spacing: 0.01em;
   color: var(--navy);
 }
+.trial-control {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 0.7rem;
+  align-items: center;
+  margin-block: 0.4rem 0.8rem;
+}
+.trial-control button {
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--blue-dark);
+  border: 1px solid #b0c0d6;
+  border-radius: 6px;
+}
+.trial-control button:enabled:active {
+  background: var(--pale);
+}
+.trial-control button:disabled {
+  color: var(--soft-ink);
+  border-color: var(--rule);
+}
 #trial-start {
+  min-width: 0;
+  margin: 0;
   appearance: auto;
   min-height: 44px;
   accent-color: var(--blue);
@@ -794,6 +818,7 @@ h1 {
   flex-wrap: wrap;
 }
 .save-bar {
+  min-height: 44px;
   font-size: 0.88rem;
   color: var(--soft-ink);
   margin-top: 0.9rem;
@@ -879,9 +904,6 @@ h1 {
   outline-offset: 0;
   outline: 2px solid var(--blue);
 }
-.editor textarea::placeholder {
-  color: #5a6980;
-}
 .writer-meta {
   font-size: 0.88rem;
   color: var(--soft-ink);
@@ -895,14 +917,6 @@ h1 {
 }
 .resource {
   overflow-wrap: anywhere;
-}
-.editor .resource {
-  max-height: min(70dvh, 540px);
-  overflow: auto;
-  scrollbar-gutter: stable;
-  padding: 1.2rem;
-  background: #f1f5fc;
-  border-radius: 10px;
 }
 .prose {
   color: var(--ink);
@@ -953,7 +967,20 @@ h1 {
 .prose .mermaid svg {
   display: block;
   margin: auto;
-  min-width: min(480px, 135%);
+}
+.diagram {
+  container-type: inline-size;
+}
+.diagram .text-button {
+  display: none;
+}
+@container (width < 520px) {
+  .diagram .text-button {
+    display: inline-flex;
+  }
+  .mermaid.enlarged svg {
+    min-width: 520px;
+  }
 }
 .example,
 .my-draft,
@@ -997,6 +1024,7 @@ h1 {
   .action:hover {
     background: var(--blue-dark);
   }
+  .trial-control button:enabled:hover,
   .room-switch:hover,
   .practice-tabs button[role="tab"]:hover {
     background: var(--pale);

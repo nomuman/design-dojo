@@ -52,7 +52,6 @@ export function SolutionReader({ slug, name, examples }: Props) {
           演習に戻る
         </PageLink>
         <h1>{name}の設計例</h1>
-        <p>自分の案と照らし合わせ、判断が違う箇所とその理由を確かめます。</p>
       </header>
       <Tabs value={active?.id} onValueChange={choose}>
         <TabsList className="practice-tabs" aria-label="読む項目">

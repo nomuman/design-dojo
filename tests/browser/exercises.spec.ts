@@ -13,9 +13,7 @@ const exercise = "/exercises/01-simple-reservation";
 async function checkLayout(page: Page) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth - innerWidth,
-    ),
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThan(2);
   await page.addScriptTag({ content: axe.source });
   const issues = await page.evaluate(async () => {
@@ -25,10 +23,7 @@ async function checkLayout(page: Page) {
         values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
       },
     });
-    return violations.map(({ id, nodes }) => [
-      id,
-      nodes.map((node) => node.target),
-    ]);
+    return violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target)]);
   });
   expect(issues).toEqual([]);
 }
@@ -88,9 +83,7 @@ test("予約の終了時刻と次の開始時刻が等しければ重ならな�
   await expect(page.getByText(/別の部屋なので/)).toBeVisible();
 });
 
-test("選んでいない教材を読み込まず、キーボードで予約の演習を開く", async ({
-  page,
-}) => {
+test("選んでいない教材を読み込まず、キーボードで予約の演習を開く", async ({ page }) => {
   const requested = new Set<string>();
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
@@ -132,9 +125,7 @@ test("ページの読み込みを待つ間だけ案内を出す", async ({ page 
   await expect(notice).toBeHidden();
 });
 
-test("回答を再読み込みし、キーボードで設計例と図の定義を開く", async ({
-  page,
-}) => {
+test("回答を再読み込みし、キーボードで設計例と図の定義を開く", async ({ page }) => {
   await page.goto(exercise + "#write-db");
   const field = page.locator("#answer-db");
   await field.fill("キャンセルした予約を除く");
@@ -145,9 +136,23 @@ test("回答を再読み込みし、キーボードで設計例と図の定義�
   const graph = page.getByRole("region", { name: "テーブルの関係図" });
   await expect(graph.locator("svg")).toHaveAccessibleName("会議室と予約者と予約の関係");
   await expect(graph.locator("svg")).toBeVisible();
+  const clipped = () => graph.evaluate((node) => node.scrollWidth > node.clientWidth + 1);
+  await expect.poll(clipped).toBe(false);
+  await page.getByRole("button", { name: "図を拡大" }).press("Enter");
+  await expect.poll(clipped).toBe(true);
+  await expect(graph).toHaveAttribute("tabindex", "0");
+  await page.getByRole("button", { name: "図全体を表示" }).click();
+  await expect.poll(clipped).toBe(false);
+  await expect(graph).not.toHaveAttribute("tabindex");
   await checkLayout(page);
   await page.getByText("図の定義をテキストで読む").press("Enter");
   await expect(page.locator("details pre")).toContainText("RESERVATION");
+  const example = page.locator(".editor .resource");
+  expect(
+    await example.evaluate((node) => node.scrollHeight - node.clientHeight),
+  ).toBeLessThan(2);
+  await page.getByRole("button", { name: "自分の回答に戻る" }).click();
+  await expect(field).toBeFocused();
   await page.getByRole("link", { name: "設計例をまとめて読む" }).click();
   const tabs = page.getByRole("tablist", { name: "読む項目" });
   const db = tabs.getByRole("tab", { name: /DB設計/ });
@@ -156,9 +161,7 @@ test("回答を再読み込みし、キーボードで設計例と図の定義�
   await page.reload();
   await expect(db).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".mermaid svg")).toBeVisible();
-  await expect(page.locator(".my-draft pre")).toHaveText(
-    "キャンセルした予約を除く",
-  );
+  await expect(page.locator(".my-draft pre")).toHaveText("キャンセルした予約を除く");
   await checkLayout(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await checkLayout(page);
@@ -248,4 +251,50 @@ test("キーボードで次の入力欄に移り、クリアを一度だけ取�
   await clear.click();
   await tech.fill("書き直す");
   await expect(undo).toBeHidden();
+});
+
+test("15分ずつ時刻を動かし、重なる区間と両端を確かめられる", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  const earlier = page.getByRole("button", { name: "15分早める" });
+  const later = page.getByRole("button", { name: "15分遅らせる" });
+  const decision = page.locator(".decision");
+  const start = page.getByRole("slider", { name: "予約したい時間" });
+  await expect(earlier).toBeEnabled({ timeout: 3000 });
+  await expect(decision).toContainText("10:30〜11:00");
+  await earlier.click();
+  await expect(start).toHaveValue("615");
+  await expect(decision).toContainText("10:15〜11:00");
+  await expect(decision).toContainText("45分重なります");
+  await later.press("Enter");
+  await later.press("Enter");
+  await expect(page.locator("output")).toHaveText("10:45 – 11:45");
+  await expect(page.locator(".intro")).not.toContainText("10時半");
+  await later.click();
+  await expect(decision).toContainText("入れ替わる");
+  await start.press("End");
+  await expect(later).toBeDisabled();
+  await expect(page.locator("output")).toHaveText("12:00 – 13:00");
+  await start.press("Home");
+  await expect(earlier).toBeDisabled();
+  await expect(page.locator("output")).toHaveText("09:00 – 10:00");
+  await expect(decision).toContainText("入れ替わる");
+  await page.getByRole("button", { name: "会議室B" }).click();
+  await expect(decision).toContainText("別の部屋");
+  await checkLayout(page);
+});
+
+test("記入した回答だけを書き出せて、設計例から記入箇所に戻れる", async ({ page }) => {
+  await page.goto(exercise + "#write-db");
+  const field = page.locator("#answer-db");
+  await expect(field).toBeEnabled();
+  await expect(page.getByRole("button", { name: "クリア", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "書き出す" })).toBeHidden();
+  await field.fill("同じ部屋で時間帯が重なる場合は拒否する");
+  await expect(page.getByRole("button", { name: "書き出す" })).toBeVisible();
+  await expect(page.locator('#write a[href*="/solution"]')).toHaveCount(1);
+  await page.getByRole("link", { name: "設計例をまとめて読む" }).click();
+  await page.getByRole("link", { name: "演習に戻る" }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("同じ部屋で時間帯が重なる場合は拒否する");
 });

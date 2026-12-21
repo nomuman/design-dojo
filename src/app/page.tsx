@@ -16,10 +16,10 @@ export default function Home() {
             受け付ける？
           </h1>
           <p>
-            会議室Aには<span className="time">10時から11時</span>まで先約があります。
-            <span className="time">10時半</span>から1時間の申し込みが届きました。
+            会議室Aの先約は<span className="time">10:00〜11:00</span>。
+            <br />
+            空いている1時間を探してください。
           </p>
-          <p>開始時刻や部屋を変えて試せます。</p>
         </div>
         <ReservationTrial />
         <PageLink className="action trial-action" href="/exercises/01-simple-reservation">
@@ -29,7 +29,7 @@ export default function Home() {
       </section>
       <section className="course" aria-labelledby="topics">
         <h2 id="topics">設計の練習問題</h2>
-        <p>構成、技術選定、API、データベースの案を書き、設計例と並べて見直せます。</p>
+        <p>自分の案を書いてから、構成図やAPIの設計例と比べられます。</p>
         <ProgressOverview exercises={exercises} />
       </section>
     </>

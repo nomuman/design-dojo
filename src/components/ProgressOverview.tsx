@@ -72,22 +72,18 @@ export function ProgressOverview({
                 {String(index + 1).padStart(2, "0")}
               </span>
               <div className="lesson-copy">
-                <Heading>
-                  <PageLink href={mode === "cases" ? "/cases/" + slug : open}>{info.name}</PageLink>
-                </Heading>
+                <Heading>{info.name}</Heading>
                 <p>{info.decision}</p>
-                {mode !== "cases" && (
+                {mode !== "cases" && draft && (count > 0 || draft.status !== "ready") && (
                   <span className="count">
                     <span className="pieces" aria-hidden>
                       {sections.map((item) => (
                         <i key={item.id} data-filled={Boolean(draft?.answers[item.id]?.trim())} />
                       ))}
                     </span>
-                    {draft && draft.status !== "ready"
+                    {draft.status !== "ready"
                       ? "保存状態を確認"
-                      : count
-                        ? count + " / " + sections.length + " 項目を記入"
-                        : "未記入"}
+                      : count + " / " + sections.length + " 項目を記入"}
                   </span>
                 )}
               </div>
