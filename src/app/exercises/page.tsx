@@ -13,7 +13,7 @@ export default function ExercisesPage() {
   return (
     <section className="course">
       <h1>設計演習</h1>
-      <p>構成、技術選定、API、DBのどこからでも書き始められます。途中の回答はこのブラウザに残ります。</p>
+      <p>回答はこのブラウザに自動保存されます。</p>
       <ProgressOverview exercises={exercises} mode="exercises" />
     </section>
   );

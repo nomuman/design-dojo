@@ -424,9 +424,8 @@ h1 {
   font-size: clamp(2.85rem, 5.45vw, 4.55rem);
   line-height: 1.18;
   letter-spacing: -0.035em;
-  margin-bottom: 1.35rem;
+  align-self: end;
 }
-.intro-text > p,
 .course > p,
 .lesson-heading > p {
   max-width: 48em;
@@ -434,15 +433,8 @@ h1 {
   font-size: clamp(1rem, 1.4vw, 1.12rem);
   color: #394b66;
 }
-.intro-text > p {
-  max-width: 26em;
-}
-.time,
 .ticks span {
   white-space: nowrap;
-}
-.intro-text {
-  align-self: end;
 }
 .intro .trial {
   grid-column: 2;
@@ -497,6 +489,8 @@ h1 {
   box-shadow: 0 12px 34px #12376e0a;
 }
 .trial-bar {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
   margin-bottom: 1rem;
 }
 .trial-bar h2 {
@@ -504,7 +498,12 @@ h1 {
   font-weight: 740;
   letter-spacing: 0.02em;
 }
+.trial-bar h2 span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .trial-bar .text-button {
+  margin-inline-start: auto;
   color: var(--soft-ink);
   font-size: 0.875rem;
 }
@@ -740,8 +739,21 @@ h1 {
 .lesson-heading h1 {
   margin-block: 0.75rem 0.89rem;
 }
-.lesson-heading .text-link {
-  margin-top: 0.6rem;
+.workbook .lesson-heading {
+  margin-bottom: 0.4rem;
+}
+.requirements {
+  max-width: 850px;
+}
+.requirements summary {
+  min-height: 44px;
+  line-height: 2.75rem;
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 650;
+}
+.requirements .text-link {
+  margin-bottom: 1rem;
 }
 .course h3,
 .study h2,
@@ -807,10 +819,18 @@ h1 {
   flex-shrink: 0;
 }
 .editor {
-  padding-top: 2.4rem;
-  margin-top: 3.5rem;
+  padding-top: 1.6rem;
+  margin-top: 1rem;
   border-top: 2px solid var(--navy);
 }
+.editor-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.65rem;
+}
+.editor-tools,
 .editor-bar,
 .save-bar,
 .save-bar > div,
@@ -821,8 +841,10 @@ h1 {
   min-height: 44px;
   font-size: 0.88rem;
   color: var(--soft-ink);
-  margin-top: 0.9rem;
-  margin-bottom: 0.7rem;
+  margin-inline-start: auto;
+}
+.save-bar > div:empty {
+  display: none;
 }
 .save-bar > div {
   gap: 1.3rem;
@@ -838,7 +860,6 @@ h1 {
   margin-top: 1.5rem;
   max-width: 48em;
 }
-.editor-prompt label,
 .pair h2,
 .pair h3 {
   display: block;
@@ -847,8 +868,9 @@ h1 {
   line-height: 1.6;
 }
 .editor-prompt p {
-  margin-top: 0.43rem;
-  color: var(--soft-ink);
+  font-weight: 600;
+  font-size: 1.08rem;
+  line-height: 1.6;
 }
 .compare {
   gap: 0.6rem;
@@ -942,6 +964,7 @@ h1 {
   font-size: 1.16rem;
 }
 .prose a {
+  padding-block: 0.28rem;
   overflow-wrap: anywhere;
 }
 .prose pre {
@@ -1109,15 +1132,9 @@ h1 {
   }
   .intro h1 {
     font-size: clamp(2.55rem, 8.65vw, 3.65rem);
-    margin-bottom: 0.9rem;
   }
   .intro h1 br {
     display: none;
-  }
-  .intro-text p {
-    max-width: 100%;
-    font-size: 1rem;
-    line-height: 1.77;
   }
   .trial-action {
     justify-self: stretch;
@@ -1164,8 +1181,8 @@ h1 {
     padding-inline: 0.4rem;
   }
   .editor {
-    margin-top: 2rem;
-    padding-top: 1.65rem;
+    margin-top: 0.55rem;
+    padding-top: 1rem;
   }
   .editor-prompt {
     margin-top: 1rem;
@@ -1200,11 +1217,8 @@ h1 {
   }
 }
 @media (max-width: 540px) {
-  .intro h1 br {
-    display: block;
-  }
   .intro h1 {
-    font-size: clamp(2.45rem, 10.7vw, 3.22rem);
+    font-size: clamp(1.65rem, 8.9vw, 2.55rem);
   }
   .lesson-actions {
     gap: 0.7rem 1rem;
@@ -1272,12 +1286,19 @@ h1 {
     grid-column: 1/-1;
     gap: 1rem;
   }
-  .editor .practice-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .editor .practice-tabs button[role="tab"] {
+    flex: auto;
+    padding-inline: 0.1rem;
   }
 }
 @media (max-width: 355px) {
+  .trial-bar .text-button {
+    justify-content: center;
+    width: 44px;
+  }
+  .trial-bar .text-button span {
+    display: none;
+  }
   .site-name img {
     width: 23px;
     height: 23px;

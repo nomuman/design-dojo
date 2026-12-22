@@ -56,7 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </main>
         <footer className="site-foot shell">
           <span>設計道場</span>
-          <span>回答はこのブラウザに保存されます。同じブラウザを使う人も読めます。</span>
+          <span>同じブラウザを使う人も保存した回答を読めます。</span>
         </footer>
       </body>
     </html>

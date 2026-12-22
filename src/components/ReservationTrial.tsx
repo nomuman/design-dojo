@@ -16,7 +16,7 @@ const point = (minutes: number) => ((minutes - open) / (close - open)) * 100 + "
 export function ReservationTrial() {
   const [ready, setReady] = useState(false);
   const [start, setStart] = useState(initial);
-  const [room, setRoom] = useState("A");
+  const [room, setRoom] = useState(existing.room);
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => setReady(true));
     return () => window.cancelAnimationFrame(frame);
@@ -30,18 +30,25 @@ export function ReservationTrial() {
   return (
     <section className="trial" aria-label="予約時刻のシミュレーション" aria-busy={!ready}>
       <div className="trial-bar">
-        <h2>会議室の予定</h2>
+        <h2>
+          {existing.room}の先約{" "}
+          <span>
+            {formatTime(existing.start)}〜{formatTime(existing.end)}
+          </span>
+        </h2>
         <button
           type="button"
           className="text-button"
-          disabled={!ready}
+          title="最初に戻す"
+          aria-label="最初に戻す"
+          disabled={!ready || (start === initial && room === existing.room)}
           onClick={() => {
             setStart(initial);
-            setRoom("A");
+            setRoom(existing.room);
           }}
         >
           <RotateCcw size={15} aria-hidden />
-          最初に戻す
+          <span>最初に戻す</span>
         </button>
       </div>
       <div className="timetable" aria-hidden>
@@ -54,7 +61,7 @@ export function ReservationTrial() {
         </div>
         <div className="track">
           <div className="placed" style={{ left: point(existing.start) }}>
-            A 先約
+            {existing.room} 先約
           </div>
           <div className="request" data-conflict={conflict} style={{ left: point(start) }}>
             {room} 申込
@@ -71,7 +78,7 @@ export function ReservationTrial() {
         </div>
       </div>
       <div className="trial-label">
-        <label htmlFor="trial-start">予約したい時間</label>
+        <label htmlFor="trial-start">希望時間</label>
         <output htmlFor="trial-start">{label}</output>
       </div>
       <div className="trial-control">
@@ -119,13 +126,20 @@ export function ReservationTrial() {
       </div>
       <p className="decision" data-conflict={conflict} role="status" aria-atomic="true">
         {conflict ? <Clock3 size={20} aria-hidden /> : <CircleCheck size={20} aria-hidden />}
-        {conflict
-          ? `${formatTime(overlapStart)}〜${formatTime(overlapStart + result.minutes)}、${result.minutes}分重なります。`
-          : room === "B"
-            ? "別の部屋なので予約できます。"
-            : end === existing.start || start === existing.end
-              ? "入れ替わる時刻なので予約できます。"
-              : "空き時間なので予約できます。"}
+        {conflict ? (
+          <span>
+            <span className="sr-only">
+              {formatTime(overlapStart)}〜{formatTime(overlapStart + result.minutes)}、
+            </span>
+            {result.minutes}分重なります
+          </span>
+        ) : room !== existing.room ? (
+          "別の部屋なので予約できます"
+        ) : end === existing.start || start === existing.end ? (
+          "入れ替わる時刻も予約できます"
+        ) : (
+          "予約できます"
+        )}
       </p>
     </section>
   );

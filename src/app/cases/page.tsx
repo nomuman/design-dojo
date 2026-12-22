@@ -13,7 +13,6 @@ export default function CasesPage() {
   return (
     <section className="course">
       <h1>設計を読む</h1>
-      <p>要件からテーブルの制約まで、設計の理由を順にたどれます。</p>
       <ProgressOverview exercises={cases} mode="cases" />
     </section>
   );

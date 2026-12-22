@@ -37,13 +37,17 @@ export default async function ExercisePage({ params }: { params: Promise<{ slug:
         </PageLink>
         <h1>{info.name}</h1>
         <p>{info.decision}</p>
+      </header>
+      <details className="requirements">
+        <summary>問題の条件</summary>
         <a className="text-link" href="#write">
           回答欄へ移動 <ArrowRight size={16} aria-hidden />
         </a>
-      </header>
-      <div className="brief prose">
-        <MermaidInit html={data.content} />
-      </div>
+        <div className="brief prose">
+          <MermaidInit html={data.content} />
+        </div>
+      </details>
+
       <ExerciseEditor key={slug} slug={slug} title={data.meta.title} examples={solution?.sections ?? []} />
     </article>
   );

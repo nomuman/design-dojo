@@ -198,50 +198,52 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
 
   return (
     <section id="write" aria-labelledby="write-title" className="editor">
-      <div className="editor-bar">
-        <h2 id="write-title">自分の設計を書く</h2>
-        {written > 0 && (
-          <span className="count">
-            {written} / {sections.length} 項目を記入
-          </span>
-        )}
-      </div>
-      <div className="save-bar">
-        <span role="status">{state}</span>
-        <div>
-          {cleared && draft?.status === "ready" && (
-            <button type="button" className="text-button" onClick={restoreCleared}>
-              元に戻す
-            </button>
+      <div className="editor-tools">
+        <div className="editor-bar">
+          <h2 id="write-title">設計案</h2>
+          {written > 0 && (
+            <span className="count">
+              {written} / {sections.length} 項目
+            </span>
           )}
-          {draft?.status === "unavailable" && (
-            <button
-              className="text-button"
-              type="button"
-              onClick={() => {
-                setDraft(storeDraft(storage(), draft, answers));
-                setMessage("");
-              }}
-            >
-              保存を再試行
-            </button>
-          )}
-          {draft && written > 0 && (
-            <button className="text-button" type="button" onClick={() => download(info.name, draft)}>
-              <Download size={16} aria-hidden />
-              書き出す
-            </button>
-          )}
-          {draft && (draft.revision !== null || written > 0 || draft.status === "conflict") && (
-            <button
-              className="text-button danger"
-              disabled={draft.status === "conflict"}
-              type="button"
-              onClick={reset}
-            >
-              クリア
-            </button>
-          )}
+        </div>
+        <div className="save-bar">
+          <span role="status">{state}</span>
+          <div>
+            {cleared && draft?.status === "ready" && (
+              <button type="button" className="text-button" onClick={restoreCleared}>
+                元に戻す
+              </button>
+            )}
+            {draft?.status === "unavailable" && (
+              <button
+                className="text-button"
+                type="button"
+                onClick={() => {
+                  setDraft(storeDraft(storage(), draft, answers));
+                  setMessage("");
+                }}
+              >
+                保存を再試行
+              </button>
+            )}
+            {draft && written > 0 && (
+              <button className="text-button" type="button" onClick={() => download(info.name, draft)}>
+                <Download size={16} aria-hidden />
+                書き出す
+              </button>
+            )}
+            {draft && (draft.revision !== null || written > 0 || draft.status === "conflict") && (
+              <button
+                className="text-button danger"
+                disabled={draft.status === "conflict"}
+                type="button"
+                onClick={reset}
+              >
+                クリア
+              </button>
+            )}
+          </div>
         </div>
       </div>
       {warning && (
@@ -273,7 +275,9 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
           return (
             <TabsContent value={part.id} key={part.id}>
               <div className="editor-prompt">
-                <label htmlFor={"answer-" + part.id}>{part.label}</label>
+                <label className="sr-only" htmlFor={"answer-" + part.id}>
+                  {part.label}
+                </label>
                 <p id={"hint-" + part.id}>{info.questions[part.id]}</p>
               </div>
               {canCompare && (
@@ -307,7 +311,7 @@ export function ExerciseEditor({ slug, title, examples }: Props) {
                           focusAnswer(next.id);
                         }}
                       >
-                        次は{next.short}
+                        {next.short}へ
                         <ArrowRight size={16} aria-hidden />
                       </button>
                     ) : null}

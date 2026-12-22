@@ -48,7 +48,7 @@ test("準備中は予約時刻と部屋を固定し、最初の操作から判�
     if (route.request().resourceType() === "script") await scripts.promise;
     await route.continue();
   });
-  const start = page.getByRole("slider", { name: "予約したい時間" });
+  const start = page.getByRole("slider", { name: "希望時間" });
   const room = page.getByRole("button", { name: "会議室B" });
   try {
     await page.goto("/", { waitUntil: "commit" });
@@ -72,7 +72,7 @@ test("準備中は予約時刻と部屋を固定し、最初の操作から判�
 test("予約の終了時刻と次の開始時刻が等しければ重ならない", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/");
-  const start = page.getByRole("slider", { name: "予約したい時間" });
+  const start = page.getByRole("slider", { name: "希望時間" });
   await checkLayout(page);
   await start.press("ArrowRight");
   await expect(page.getByText(/15分重なります/)).toBeVisible();
@@ -90,7 +90,7 @@ test("選んでいない教材を読み込まず、キーボードで予約の�
     if (/^\/(cases|exercises)(\/|$)/.test(pathname)) requested.add(pathname);
   });
   await page.goto("/");
-  const start = page.getByRole("slider", { name: "予約したい時間" });
+  const start = page.getByRole("slider", { name: "希望時間" });
   await expect(start).toBeEnabled();
   await start.press("ArrowRight");
   await expect(page.getByText(/15分重なります/)).toBeVisible();
@@ -116,7 +116,7 @@ test("ページの読み込みを待つ間だけ案内を出す", async ({ page 
   const notice = page.getByRole("status").filter({ hasText: "ページを開いています" });
   await expect(notice).toBeHidden();
   try {
-    await page.getByRole("link", { name: "予約の仕組みを設計する" }).click();
+    await page.getByRole("link", { name: "予約の設計を書く" }).click();
     await expect(notice).toBeVisible();
   } finally {
     resolve();
@@ -231,7 +231,7 @@ test("ブラウザの保存が無効でも回答を手元に残せる", async ({
 test("キーボードで次の入力欄に移り、クリアを一度だけ取り消せる", async ({ page }) => {
   await page.goto(exercise);
   await write(page, "予約と会議室を分ける");
-  await page.getByRole("button", { name: "次は技術選定" }).press("Enter");
+  await page.getByRole("button", { name: "技術選定へ" }).press("Enter");
   const tech = page.locator("#answer-tech");
   await expect(tech).toBeFocused();
   await tech.fill("PostgreSQL");
@@ -259,8 +259,9 @@ test("15分ずつ時刻を動かし、重なる区間と両端を確かめられ
   const earlier = page.getByRole("button", { name: "15分早める" });
   const later = page.getByRole("button", { name: "15分遅らせる" });
   const decision = page.locator(".decision");
-  const start = page.getByRole("slider", { name: "予約したい時間" });
+  const start = page.getByRole("slider", { name: "希望時間" });
   await expect(earlier).toBeEnabled({ timeout: 3000 });
+  await expect(page.getByRole("heading", { name: "Aの先約 10:00〜11:00" })).toBeVisible();
   await expect(decision).toContainText("10:30〜11:00");
   await earlier.click();
   await expect(start).toHaveValue("615");
@@ -305,6 +306,8 @@ test("教材の参考資料は必要なときに開け、本文のリンクと�
   const topic = page.getByRole("link", { name: "PostgreSQLの範囲と排他制約" });
   const sources = page.getByText("参考資料", { exact: true });
   await expect(topic).toBeHidden();
+  await page.getByText("問題の条件", { exact: true }).press("Enter");
+  await expect(sources).toBeVisible();
   await sources.press("Enter");
   await expect(topic).toHaveAttribute("href", /rangetypes\.html#RANGETYPES-CONSTRAINT$/);
   await expect(topic).toHaveAttribute("rel", "noreferrer");
@@ -333,5 +336,32 @@ test("解説のタブを再読み込みしても、同じ項目の回答欄に�
   await page.goBack();
   await expect(tab).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "要件" }).click();
-  await expect(page.getByRole("link", { name: "この題材で設計を書く" })).toHaveAttribute("href", exercise);
+  await expect(page.getByRole("link", { name: "この題材で設計を書く" })).toHaveAttribute(
+    "href",
+    exercise,
+  );
+});
+
+test("問題の条件を開く前から入力でき、キーボードで確認しても回答が残る", async ({
+  page,
+}) => {
+  for (const slug of ["01-simple-reservation", "02-todo-app", "03-blog-cms"]) {
+    await page.goto("/exercises/" + slug);
+    const field = page.locator("#answer-folder");
+    const conditions = page.getByText("問題の条件", { exact: true });
+    await expect(field).toBeEnabled();
+    await expect(field).toBeInViewport({ ratio: 0.3 });
+    await expect(page.locator(".brief")).toBeHidden();
+    await field.fill("入力を残す");
+    await conditions.press("Enter");
+    await expect(page.locator(".brief")).toBeVisible();
+    await checkLayout(page);
+    await page.getByRole("link", { name: "回答欄へ移動" }).click();
+    await expect(field).toBeInViewport();
+    await conditions.press("Space");
+    await expect(page.locator(".brief")).toBeHidden();
+    await expect(field).toHaveValue("入力を残す");
+    await page.reload();
+    await expect(field).toHaveValue("入力を残す");
+  }
 });

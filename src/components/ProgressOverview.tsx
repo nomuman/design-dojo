@@ -39,7 +39,7 @@ export function ProgressOverview({
     <>
       {drafts.some((item) => item.status !== "ready") && (
         <p role="status" className="notice">
-          一部の回答を読み込めませんでした。演習ページで保存状態を確認してください。
+          読み込めない回答があります。演習で保存状態を確認してください。
         </p>
       )}
       {started && next && exercise && mode !== "cases" && (
@@ -81,9 +81,7 @@ export function ProgressOverview({
                         <i key={item.id} data-filled={Boolean(draft?.answers[item.id]?.trim())} />
                       ))}
                     </span>
-                    {draft.status !== "ready"
-                      ? "保存状態を確認"
-                      : count + " / " + sections.length + " 項目を記入"}
+                    {draft.status !== "ready" ? "保存状態を確認" : count + " / " + sections.length + " 項目"}
                   </span>
                 )}
               </div>
