@@ -11,7 +11,17 @@ declare global {
 const exercise = "/exercises/01-simple-reservation";
 
 async function checkLayout(page: Page) {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const fonts = await page.evaluate(async () => {
+    const loaded = await Promise.all(
+      [400, 700].map((weight) => document.fonts.load(weight + ' 16px "LINE Seed JP"', "日本語 ABC 123")),
+    );
+    const nodes = document.querySelectorAll("body, button, input, textarea, select, pre, code");
+    return {
+      weights: loaded.map((faces) => faces.some((face) => face.status === "loaded")),
+      families: [...new Set(Array.from(nodes, (node) => getComputedStyle(node).fontFamily.replace(/["']/g, "")))],
+    };
+  });
+  expect(fonts).toEqual({ weights: [true, true], families: ["LINE Seed JP"] });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThan(2);

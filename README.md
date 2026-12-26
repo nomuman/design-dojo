@@ -97,6 +97,6 @@ pnpm run test:browser
 - [教材の本文](src/content)と[ページ移動中の表示](src/components/PageLink.tsx)
 - [Cloudflareの設定](wrangler.jsonc)と[OpenNextの設定](open-next.config.ts)
 
-見出しには [Gen Interface JP](https://github.com/yamatoiizuka/gen-interface-jp)（[SIL Open Font License 1.1](public/Gen-Interface-JP-OFL.txt)）を使用しています。本文は端末のフォントで表示します。
+見出し、本文、コード、図には [LINE Seed JP](https://seed.line.me/index_jp.html)（© LY Corporation、[SIL Open Font License 1.1](LINE-Seed-JP-OFL.txt)）を使用しています。
 
 このリポジトリにはコード全体のライセンスを設定していません。依存ライブラリの利用条件は各ライブラリに従います。
