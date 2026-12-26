@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CircleCheck, Clock3, Minus, Plus, RotateCcw } from "lucide-react";
-import { checkBooking, formatTime, replayRace, type Applicant } from "@/lib/schedule";
+import { checkBooking, formatTime, raceOrders, replayRace, type Applicant } from "@/lib/schedule";
 
 const open = 540;
 const close = 780;
@@ -161,6 +161,10 @@ export function ReservationTrial() {
   );
 }
 
+const orders = raceOrders();
+const splitFailures = orders.filter((order) => order.split > 1).length;
+const atomicFailures = orders.filter((order) => order.atomic > 1).length;
+
 const stageText = {
   start: "空きを見る",
   free: "空き → 確定する",
@@ -186,6 +190,10 @@ function BookingRace({ room, label, english }: { room: string; label: string; en
   const finished = (person: Applicant) => state[person] !== "start" && state[person] !== "free";
   const done = finished(1) && finished(2);
   const stale = state[1] === "lost" || state[2] === "lost";
+  const lateReader = names[state[1] === "busy" ? 1 : 2];
+  const method = english
+    ? atomic ? "Atomic check and write" : "Separate check and write"
+    : atomic ? "確認と確定を一つに" : "確認と確定を分ける";
   return (
     <div lang={english ? "en" : "ja"}>
       <p>{english ? "Room " : "会議室"}{room}　{label}</p>
@@ -209,7 +217,12 @@ function BookingRace({ room, label, english }: { room: string; label: string; en
             <li key={i}>{i + 1}.　{names[person]}　{logText[result]}</li>
           ))}
         </ol>
-        {done && <strong>{english ? `Bookings: ${confirmed}` : `確定 ${confirmed}件`}</strong>}
+        {done && (
+          <p>
+            <strong>{english ? `Bookings: ${confirmed}` : `確定 ${confirmed}件`}</strong>
+            {" · "}<span>{method}</span>
+          </p>
+        )}
         {done && (
           <p>
             {english ? (
@@ -217,12 +230,12 @@ function BookingRace({ room, label, english }: { room: string; label: string; en
                 ? "Both people saw a free slot. The last writer used an outdated result."
                 : stale
                   ? "Same order, one booking. Checking and writing in a single atomic step blocks the second attempt."
-                  : "The second person checked too late. Try checking twice before either person books."
+                  : `${lateReader} saw a taken slot. Try checking twice before either person books.`
             ) : confirmed === 2
               ? "2人とも「空き」を見てから確定しました。後の人は古い情報を使っています。"
               : stale
                 ? "同じ順番でも、空きの確認と書き込みを分割できない一操作にすると、後の確定だけを止められます。"
-                : "1人が確定してから次の人が空きを見ました。今度は、2人とも空きを見てから確定してみてください。"}
+                : `${lateReader}が確認した時点で満室でした。今度は、2人とも空きを見てから確定してみてください。`}
           </p>
         )}
       </div>
@@ -232,6 +245,34 @@ function BookingRace({ room, label, english }: { room: string; label: string; en
             ? atomic ? "Replay with stale reads" : "Replay with atomic check and write"
             : atomic ? "元の方法に戻して再生" : "空きの確認と確定を一つの操作にして再生"}
         </button>
+      )}
+      {done && (
+        <details>
+          <summary>{english ? "Does every order work?" : "別の順番でも防げる？"}</summary>
+          <p>
+            {english
+              ? `Double bookings in ${orders.length} possible orders. Separate steps: ${splitFailures}. Atomic: ${atomicFailures}. These are counts, not probabilities.`
+              : `全${orders.length}通りのうち二重予約は、確認と確定を分けると${splitFailures}通り、一つにすると${atomicFailures}通り。実際の発生確率はわかりません。`}
+          </p>
+          <p>
+            {english
+              ? "Choose an order to replay above. Each number is a person. The counts show bookings before → after the fix."
+              : "数字は操作する人です。順番を選ぶと上の記録が切り替わります。件数は対策前 → 対策後。"}
+          </p>
+          <div className="race-controls">
+            {orders.map((order) => (
+              <button
+                key={order.turns.join("")}
+                type="button"
+                className="room-switch"
+                aria-pressed={order.turns.join("") === turns.join("")}
+                onClick={() => setTurns(order.turns)}
+              >
+                {order.turns.join(" · ")}　{order.split} → {order.atomic}{english ? "" : "件"}
+              </button>
+            ))}
+          </div>
+        </details>
       )}
       {turns.length > 0 && (
         <button

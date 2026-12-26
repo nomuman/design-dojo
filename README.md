@@ -11,9 +11,9 @@
 
 1回目の10:45は、まだ15分重なります。2回目の11:00なら、前の人と入れ替わりで予約できます。
 
-会議室Bを選び、「同じ時間に2人が申し込んだら？」を開きます。1人ずつ確定まで進めたときと、先に2人とも空きを見たときで、確定件数を比べてください。二重予約が起きたら、操作順を保ったまま確定方法だけを変えて再生できます。画面上の模型で、実際に予約はされません。
+会議室Bを選び、「同じ時間に2人が申し込んだら？」を開きます。1人ずつ確定まで進めたときと、先に2人とも空きを見たときで、確定件数を比べてください。二重予約が起きたら、操作順を保ったまま確定方法だけを変えて再生できます。「別の順番でも防げる？」で、実際に押せる全6通りを選んで再生できます。画面上の模型で、実際に予約はされません。
 
-**Try a race.** Open “Race” below the timeline, select English and choose room B. Press the two buttons in order 1, 2, 2, 1. Replay the same steps with an atomic check and write. Which request loses the slot? This simulation compares a stale availability check with a single atomic check and write.
+**Try a race.** Open “Race” below the timeline, select English and choose room B. Press the two buttons in order 1, 2, 2, 1. Replay the same steps with an atomic check and write. Which request loses the slot? Open “Does every order work?” to replay all six possible sequences. This simulation compares a stale availability check with a single atomic check and write.
 
 では、2人が同時に「空き」を見て、重なる時間を選んだら、どこで二重予約を防ぎますか？
 

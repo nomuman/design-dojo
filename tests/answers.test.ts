@@ -182,3 +182,20 @@ test("all six interleavings of two readers can be replayed with an atomic write"
     assert.equal(replayRace(turns.slice(0, 1), false).confirmed, 0);
   }
 });
+
+test("enumerate only reachable turns, including both serial and racing orders", async () => {
+  const { raceOrders, replayRace } = await import("../src/lib/schedule");
+  const orders = raceOrders();
+  assert.deepEqual(orders.map(({ turns }) => turns.join("")).sort(),
+    ["112", "1212", "1221", "2112", "2121", "221"]);
+  assert.equal(orders.filter(({ split }) => split > 1).length, 4);
+  assert.equal(orders.filter(({ atomic }) => atomic === 1).length, orders.length);
+  for (const { turns, split, atomic } of orders) {
+    for (const mode of [true, false]) {
+      const { trace, confirmed } = replayRace(turns, mode);
+      assert.equal(confirmed, mode ? atomic : split);
+      assert.equal(trace.length, turns.length);
+      assert.equal(replayRace([...turns, 1, 2], mode).trace.length, turns.length);
+    }
+  }
+});

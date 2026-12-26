@@ -41,3 +41,18 @@ export function replayRace(turns: readonly Applicant[], atomic: boolean) {
   }
   return { state, trace, confirmed };
 }
+
+// Only show turns a learner can press. A busy check ends that person's turn.
+export function raceOrders() {
+  const orders: { turns: Applicant[]; split: number; atomic: number }[] = [];
+  function explore(turns: Applicant[]) {
+    const { state, confirmed } = replayRace(turns, false);
+    const next = ([1, 2] as const).filter((id) => state[id] === "start" || state[id] === "free");
+    if (!next.length) {
+      orders.push({ turns, split: confirmed, atomic: replayRace(turns, true).confirmed });
+    }
+    for (const id of next) explore([...turns, id]);
+  }
+  explore([]);
+  return orders;
+}
