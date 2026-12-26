@@ -126,6 +126,10 @@ test("the practice schedule allows back-to-back bookings and distinguishes rooms
   const existing = { room: "A", start: 600, end: 660, confirmed: true };
   const incoming = { room: "A", start: 630, end: 690 };
   assert.deepEqual(checkBooking(existing, incoming), { state: "overlap", minutes: 30 });
+  assert.deepEqual(checkBooking(existing, { ...incoming, start: 645, end: 705 }), {
+    state: "overlap",
+    minutes: 15,
+  });
   assert.deepEqual(checkBooking(existing, { ...incoming, start: 540, end: 600 }), { state: "free" });
   assert.deepEqual(checkBooking(existing, { ...incoming, start: 660, end: 720 }), { state: "free" });
   assert.deepEqual(checkBooking(existing, { ...incoming, start: 600, end: 660 }), {
