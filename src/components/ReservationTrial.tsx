@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CircleCheck, Clock3, Minus, Plus, RotateCcw } from "lucide-react";
-import { checkBooking, formatTime, replayRace, type Applicant } from "@/lib/schedule";
+import { checkBooking, formatTime, raceOrders, replayRace, type Applicant } from "@/lib/schedule";
 
 const open = 540;
 const close = 780;
@@ -161,6 +161,10 @@ export function ReservationTrial() {
   );
 }
 
+const orders = raceOrders();
+const splitFailures = orders.filter((order) => order.split > 1).length;
+const atomicFailures = orders.filter((order) => order.atomic > 1).length;
+
 const stageText = {
   start: "空きを見る",
   free: "空き → 確定する",
@@ -232,6 +236,34 @@ function BookingRace({ room, label, english }: { room: string; label: string; en
             ? atomic ? "Replay with stale reads" : "Replay with atomic check and write"
             : atomic ? "元の方法に戻して再生" : "空きの確認と確定を一つの操作にして再生"}
         </button>
+      )}
+      {done && (
+        <details>
+          <summary>{english ? "Does every order work?" : "別の順番でも防げる？"}</summary>
+          <p>
+            {english
+              ? `Double bookings in ${orders.length} possible orders. Separate steps: ${splitFailures}. Atomic: ${atomicFailures}. These are counts, not probabilities.`
+              : `全${orders.length}通りのうち二重予約は、確認と確定を分けると${splitFailures}通り、一つにすると${atomicFailures}通り。実際の発生確率はわかりません。`}
+          </p>
+          <p>
+            {english
+              ? "Choose an order to replay above. Each number is a person. The counts show bookings before → after the fix."
+              : "数字は操作する人です。順番を選ぶと上の記録が切り替わります。件数は対策前 → 対策後。"}
+          </p>
+          <div className="race-controls">
+            {orders.map((order) => (
+              <button
+                key={order.turns.join("")}
+                type="button"
+                className="room-switch"
+                aria-pressed={order.turns.join("") === turns.join("")}
+                onClick={() => setTurns(order.turns)}
+              >
+                {order.turns.join(" · ")}　{order.split} → {order.atomic}{english ? "" : "件"}
+              </button>
+            ))}
+          </div>
+        </details>
       )}
       {turns.length > 0 && (
         <button

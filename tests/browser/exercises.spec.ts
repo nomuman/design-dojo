@@ -370,7 +370,7 @@ test("同じ操作順で二重予約を再現し、確定方法を変えて防�
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/");
   const controls = page.locator(".slot-race");
-  await controls.locator("summary").click();
+  await controls.locator(":scope > summary").click();
   await expect(controls.getByText(/まず、空いている/)).toBeVisible();
   await page.getByRole("button", { name: "会議室B", exact: true }).click();
   const press = (name: RegExp) => controls.getByRole("button", { name }).press("Enter");
@@ -388,6 +388,13 @@ test("同じ操作順で二重予約を再現し、確定方法を変えて防�
   await press(/日本語/);
   await press(/元の方法/);
   await expect(controls.getByText("確定 2件")).toBeVisible();
+  await controls.getByText("別の順番でも防げる？").click();
+  await expect(controls.getByText(/全6通り/)).toContainText("分けると4通り、一つにすると0通り");
+  await press(/1 · 1 · 2\s+1/);
+  await expect(controls.locator("li").last()).toHaveText(/2人目.*確認時に満室/);
+  await press(/1 · 2 · 2 · 1/);
+  await expect(controls.getByText("確定 2件")).toBeVisible();
+  await checkLayout(page);
   await page.getByRole("slider").press("ArrowRight");
   await expect(controls.locator("li")).toHaveCount(0);
 });
