@@ -21,9 +21,13 @@ export function MermaidInit({ html }: { html: string }) {
     root.querySelectorAll("pre,table").forEach((node) => observer.observe(node));
 
     async function draw(nodes: NodeListOf<Element>) {
-      const { default: mermaid } = await import("mermaid");
+      const [{ default: mermaid }, faces] = await Promise.all([
+        import("mermaid"),
+        document.fonts.load('16px "LINE Seed JP"'),
+      ]);
+      if (!faces.length) throw new Error("Diagram font unavailable");
       if (cancelled) return;
-      mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default" });
+      mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default", fontFamily: "LINE Seed JP" });
       for (const code of nodes) {
         const pre = code.parentElement;
         if (cancelled || !pre?.isConnected) return;
