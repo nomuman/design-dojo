@@ -392,8 +392,17 @@ test("同じ操作順で二重予約を再現し、確定方法を変えて防�
   await expect(controls.getByText(/全6通り/)).toContainText("分けると4通り、一つにすると0通り");
   await press(/1 · 1 · 2\s+1/);
   await expect(controls.locator("li").last()).toHaveText(/2人目.*確認時に満室/);
+  await expect(controls.getByRole("status")).toContainText("2人目が確認した時点で満室");
+  await expect(controls.getByRole("status")).toContainText("確認と確定を分ける");
   await press(/1 · 2 · 2 · 1/);
   await expect(controls.getByText("確定 2件")).toBeVisible();
+  await press(/空きの確認と確定/);
+  await press(/2 · 2 · 1\s+1/);
+  await press(/English/);
+  await expect(controls.getByRole("status")).toContainText("Atomic check and write");
+  await expect(controls.getByRole("status")).toContainText("P1 saw a taken slot");
+  await press(/1 · 1 · 2\s+1/);
+  await expect(controls.getByRole("status")).toContainText("P2 saw a taken slot");
   await checkLayout(page);
   await page.getByRole("slider").press("ArrowRight");
   await expect(controls.locator("li")).toHaveCount(0);

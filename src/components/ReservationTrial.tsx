@@ -190,6 +190,10 @@ function BookingRace({ room, label, english }: { room: string; label: string; en
   const finished = (person: Applicant) => state[person] !== "start" && state[person] !== "free";
   const done = finished(1) && finished(2);
   const stale = state[1] === "lost" || state[2] === "lost";
+  const lateReader = names[state[1] === "busy" ? 1 : 2];
+  const method = english
+    ? atomic ? "Atomic check and write" : "Separate check and write"
+    : atomic ? "確認と確定を一つに" : "確認と確定を分ける";
   return (
     <div lang={english ? "en" : "ja"}>
       <p>{english ? "Room " : "会議室"}{room}　{label}</p>
@@ -213,7 +217,12 @@ function BookingRace({ room, label, english }: { room: string; label: string; en
             <li key={i}>{i + 1}.　{names[person]}　{logText[result]}</li>
           ))}
         </ol>
-        {done && <strong>{english ? `Bookings: ${confirmed}` : `確定 ${confirmed}件`}</strong>}
+        {done && (
+          <p>
+            <strong>{english ? `Bookings: ${confirmed}` : `確定 ${confirmed}件`}</strong>
+            {" · "}<span>{method}</span>
+          </p>
+        )}
         {done && (
           <p>
             {english ? (
@@ -221,12 +230,12 @@ function BookingRace({ room, label, english }: { room: string; label: string; en
                 ? "Both people saw a free slot. The last writer used an outdated result."
                 : stale
                   ? "Same order, one booking. Checking and writing in a single atomic step blocks the second attempt."
-                  : "The second person checked too late. Try checking twice before either person books."
+                  : `${lateReader} saw a taken slot. Try checking twice before either person books.`
             ) : confirmed === 2
               ? "2人とも「空き」を見てから確定しました。後の人は古い情報を使っています。"
               : stale
                 ? "同じ順番でも、空きの確認と書き込みを分割できない一操作にすると、後の確定だけを止められます。"
-                : "1人が確定してから次の人が空きを見ました。今度は、2人とも空きを見てから確定してみてください。"}
+                : `${lateReader}が確認した時点で満室でした。今度は、2人とも空きを見てから確定してみてください。`}
           </p>
         )}
       </div>
