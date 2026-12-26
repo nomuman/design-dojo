@@ -163,3 +163,22 @@ test("unreadable data stays protected when storage becomes available again", asy
   const available = loadDraft({ ...source, getItem: () => null }, "cms");
   assert.equal(nextLesson([broken, available])?.slug, "cms");
 });
+
+test("all six interleavings of two readers can be replayed with an atomic write", async () => {
+  const { replayRace } = await import("../src/lib/schedule");
+  const orders = ["1122", "1212", "1221", "2112", "2121", "2211"] as const;
+  for (const order of orders) {
+    const turns = Array.from(order, (v) => (v === "1" ? 1 : 2) as 1 | 2);
+    const sequential = order[0] === order[1];
+    const unsafe = replayRace(turns, false);
+    const protectedRun = replayRace(turns, true);
+    assert.equal(unsafe.confirmed, sequential ? 1 : 2, order);
+    assert.equal(protectedRun.confirmed, 1, order);
+    if (!sequential) {
+      assert.equal(protectedRun.state[turns[2]], "booked");
+      assert.equal(protectedRun.state[turns[3]], "lost");
+    }
+    assert.deepEqual(replayRace([...turns, 1, 2], true), protectedRun);
+    assert.equal(replayRace(turns.slice(0, 1), false).confirmed, 0);
+  }
+});
