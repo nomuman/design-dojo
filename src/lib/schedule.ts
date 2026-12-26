@@ -16,3 +16,28 @@ export function formatTime(minutes: number) {
   const two = (n: number) => String(n).padStart(2, "0");
   return two(Math.floor(minutes / 60)) + ":" + two(minutes % 60);
 }
+
+// One initially free slot. Each person checks once, then tries to commit once.
+export type Applicant = 1 | 2;
+type Stage = "start" | "free" | "busy" | "booked" | "lost";
+
+export function replayRace(turns: readonly Applicant[], atomic: boolean) {
+  const state: Record<Applicant, Stage> = { 1: "start", 2: "start" };
+  const trace: { person: Applicant; result: Stage }[] = [];
+  let confirmed = 0;
+  for (const person of turns) {
+    if (state[person] === "start") {
+      state[person] = confirmed ? "busy" : "free";
+    } else if (state[person] === "free") {
+      if (atomic && confirmed) state[person] = "lost";
+      else {
+        confirmed++;
+        state[person] = "booked";
+      }
+    } else {
+      continue;
+    }
+    trace.push({ person, result: state[person] });
+  }
+  return { state, trace, confirmed };
+}

@@ -1320,3 +1320,43 @@ h1 {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.slot-race {
+  border-top: 1px solid var(--rule);
+  margin-top: 1rem;
+  padding-top: 0.5rem;
+  line-height: 1.7;
+  font-size: 0.925rem;
+  overflow-wrap: anywhere;
+}
+.slot-race summary {
+  cursor: pointer;
+  color: var(--blue-dark);
+  font-weight: 650;
+  padding: 0.7rem 0;
+}
+.slot-race .race-controls {
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  margin: 0.85rem 0;
+}
+.slot-race .room-switch {
+  min-width: 0;
+  padding: 0.4rem;
+  color: var(--blue-dark);
+}
+.slot-race .room-switch:disabled {
+  color: var(--soft-ink);
+  background: var(--paper);
+}
+.slot-race ol:not(:empty) {
+  padding: 0.65rem;
+  margin-bottom: 0.6rem;
+  border-left: 3px solid var(--blue);
+  background: var(--pale);
+}
+.slot-race .text-button {
+  display: block;
+  text-decoration: underline;
+}

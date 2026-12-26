@@ -365,3 +365,29 @@ test("問題の条件を開く前から入力でき、キーボードで確認�
     await expect(field).toHaveValue("入力を残す");
   }
 });
+
+test("同じ操作順で二重予約を再現し、確定方法を変えて防ぐ", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto("/");
+  const controls = page.locator(".slot-race");
+  await controls.locator("summary").click();
+  await expect(controls.getByText(/まず、空いている/)).toBeVisible();
+  await page.getByRole("button", { name: "会議室B", exact: true }).click();
+  const press = (name: RegExp) => controls.getByRole("button", { name }).press("Enter");
+  await press(/1人目.*見る/);
+  await press(/2人目.*見る/);
+  await press(/2人目.*確定する/);
+  await press(/1人目.*確定する/);
+  await expect(controls.getByText("確定 2件")).toBeVisible();
+  await press(/空きの確認と確定/);
+  await expect(controls.getByText("確定 1件")).toBeVisible();
+  await expect(controls.locator("li").last()).toHaveText(/1人目.*確定時に満室/);
+  await checkLayout(page);
+  await press(/English/);
+  await expect(controls.getByText("Bookings: 1")).toBeVisible();
+  await press(/日本語/);
+  await press(/元の方法/);
+  await expect(controls.getByText("確定 2件")).toBeVisible();
+  await page.getByRole("slider").press("ArrowRight");
+  await expect(controls.locator("li")).toHaveCount(0);
+});
